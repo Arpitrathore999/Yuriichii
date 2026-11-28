@@ -1,6 +1,6 @@
 # --------------------------------------------------------------------------------
 #  Elara © 2026
-#  core/wordgrid_engine.py — 🧩 WordGrid Engine (UI Match)
+#  core/wordgrid_engine.py — 🧩 WordGrid Engine (Exact Match: 8x8 Normal, 10x10 Hard)
 # --------------------------------------------------------------------------------
 
 from __future__ import annotations
@@ -9,12 +9,10 @@ import io
 import random
 from datetime import datetime, timezone
 from typing import Optional
-
 from PIL import Image, ImageDraw, ImageFont
 from database.mongo import db
 
 ELARA_BOT_ID = 8899359004
-TAX_PERCENT = 0.10
 HINT_COST = 500
 JOIN_SECONDS = 120
 INACTIVITY_HINT_SECONDS = 600
@@ -24,84 +22,152 @@ WORDS_PER_ROUND = 10
 POINTS_NORMAL = {"first": 3, "middle": 2, "last": 4}
 POINTS_HARD   = {"first": 4, "middle": 3, "last": 6}
 
-GRID_ROWS = 10
-GRID_COLS = 10
+# Normal mode: 8x8 (Mixed 3-7 letters)
+NORMAL_WORDS_POOL = [
+    "WAN", "DIE", "VAST", "GRIP", "CAVE", "MAYOR", "PRICES", "FITNESS", "CALLING", "PRIVATE", 
+    "BAT", "TIN", "WIN", "TREE", "TIGER", "DRAGON", "THINGS", "SUMMER", "PLAYING", "TEACHER",
+    "CAT", "DOG", "SUN", "MOON", "STAR", "CLOUD", "PLANET", "GALAXY", "UNIVERSE", "HORIZON",
+    "BOX", "CAR", "BUS", "TRAIN", "PLANE", "ROCKET", "SPACESHIP", "ASTRONAUT", "GRAVITY", "ORBIT",
+]
+
+# Hard mode: 10x10 (Mixed 4-8 letters, harder words)
+HARD_WORDS_POOL = [
+    "STUN", "THUS", "FROM", "GRIP", "ADAPT", "HACKS", "BRICK", "FROST", "THING", "THONG", 
+    "SCHOOL", "SPRING", "CRYSTAL", "HARDCORE", "ABYSSAL", "QUIXOTIC", "LABYRINTH", 
+    "WIZARD", "KNIGHT", "DRAGON", "CASTLE", "FOREST", "PLANET", "ROCKET", "VOLCANO",
+    "PUZZLE", "MYSTIC", "SHADOW", "SPIRIT", "GHOST", "ZOMBIE", "VAMPIRE", "WEREWOLF",
+    "PHANTOM", "GALAXY", "NEBULA", "COMET", "ASTEROID", "METEOR", "ECLIPSE", "HORIZON"
+]
+
+# Colors for highlighting words (screenshot style)
+LINE_COLORS = [
+    (180, 100, 100), (100, 180, 100), (100, 100, 180), 
+    (180, 180, 100), (100, 180, 180), (180, 100, 180),
+    (150, 120, 80), (120, 150, 80), (80, 150, 120), (120, 80, 150)
+]
+
 DIRECTIONS = [(0, 1), (1, 0), (1, 1), (1, -1), (0, -1), (-1, 0), (-1, -1), (-1, 1)]
 
-WORDS_FREE = [
-    "wan", "die", "vast", "grip", "cave", "mayor", "prices", "fitness", "calling", "private",
-    "apple", "tiger", "money", "house", "water", "happy", "world", "music", "dream", "light"
-]
+def _pick_words(hard: bool) -> list[str]:
+    pool = [w.upper() for w in (HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)]
+    lens_needed = [4, 4, 4, 4, 4, 5, 5, 5, 6, 8] if hard else [3, 3, 4, 4, 4, 5, 5, 6, 6, 7]
+    selected = []
+    
+    for l in lens_needed:
+        matches = [w for w in pool if len(w) == l and w not in selected]
+        if matches:
+            selected.append(random.choice(matches))
+        else:
+            fallback = [w for w in pool if len(w) == l and w not in selected]
+            if fallback:
+                selected.append(random.choice(fallback))
+            else:
+                # Any word if exact length not found
+                selected.append(random.choice([w for w in pool if w not in selected]))
+                
+    # Pad if less than 10
+    while len(selected) < 10:
+        selected.append(random.choice(pool))
+    return selected[:10]
 
-WORDS_HARD = [
-    "stun", "thus", "from", "grip", "adapt", "hack", "brick", "frost", "thing", "thong",
-    "school", "spring", "crystal", "hardcore", "abyssal", "quixotic", "labyrinth"
-]
-
-def _make_grid(words: list[str], hard: bool = False) -> list[list[str]]:
-    grid = [["" for _ in range(GRID_COLS)] for _ in range(GRID_ROWS)]
+def _make_grid(words: list[str], hard: bool) -> list[list[str]]:
+    rows = 10 if hard else 8
+    cols = 10 if hard else 8
+    grid = [["" for _ in range(cols)] for _ in range(rows)]
     placements = []
+    
     for word in words:
         placed = False
-        for _ in range(500):
+        for _ in range(1000):
             direction = random.choice(DIRECTIONS)
             dr, dc = direction
-            row, col = random.randint(0, GRID_ROWS - 1), random.randint(0, GRID_COLS - 1)
+            row, col = random.randint(0, rows - 1), random.randint(0, cols - 1)
             end_r, end_c = row + dr * (len(word) - 1), col + dc * (len(word) - 1)
-            if not (0 <= end_r < GRID_ROWS and 0 <= end_c < GRID_COLS):
+            
+            if not (0 <= end_r < rows and 0 <= end_c < cols):
                 continue
+                
             ok = True
             cells = []
             for i, ch in enumerate(word):
                 r, c = row + dr * i, col + dc * i
                 if grid[r][c] != "" and grid[r][c] != ch:
-                    ok = False; break
+                    ok = False
+                    break
                 cells.append((r, c))
+                
             if not ok: continue
+            
             for i, ch in enumerate(word):
                 r, c = row + dr * i, col + dc * i
                 grid[r][c] = ch
-            placements.append({"word": word, "cells": cells})
+                
+            placements.append({"word": word.upper(), "cells": cells})
             placed = True
             break
-    for r in range(GRID_ROWS):
-        for c in range(GRID_COLS):
+            
+    # Fill empty
+    for r in range(rows):
+        for c in range(cols):
             if grid[r][c] == "":
                 grid[r][c] = random.choice("abcdefghijklmnopqrstuvwxyz")
+                
     return grid, placements
 
 def _render_grid_image(grid: list[list[str]], solved_placements: list[dict], hard: bool) -> bytes:
-    cell = 60
-    pad = 20
-    w = pad * 2 + cell * GRID_COLS
-    h = pad * 2 + cell * GRID_ROWS
-
-    img = Image.new("RGB", (w, h), (15, 20, 30))
+    cell_size = 50 if hard else 60 # Smaller cells for 10x10
+    padding = 15
+    rows = len(grid)
+    cols = len(grid[0])
+    
+    w = cols * cell_size + padding * 2
+    h = rows * cell_size + padding * 2
+    
+    img = Image.new("RGB", (w, h), (12, 12, 12)) # Dark background
     draw = ImageDraw.Draw(img)
-
+    
     try:
-        cell_font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 28)
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 28 if hard else 32)
     except:
-        cell_font = ImageFont.load_default()
+        font = ImageFont.load_default()
 
-    # Draw solved words highlights
-    for p in solved_placements:
+    # Draw highlights (lines under/over letters)
+    for i, p in enumerate(solved_placements):
         cells = p["cells"]
+        if not cells: continue
+        
+        color = LINE_COLORS[i % len(LINE_COLORS)]
+        
         r0, c0 = cells[0]
         r1, c1 = cells[-1]
-        x0, y0 = pad + c0 * cell + cell/2, pad + r0 * cell + cell/2
-        x1, y1 = pad + c1 * cell + cell/2, pad + r1 * cell + cell/2
-        draw.line([(x0, y0), (x1, y1)], fill=(255, 100, 100, 128), width=30)
+        
+        x0 = padding + c0 * cell_size + cell_size/2
+        y0 = padding + r0 * cell_size + cell_size/2
+        x1 = padding + c1 * cell_size + cell_size/2
+        y1 = padding + r1 * cell_size + cell_size/2
+        
+        # Draw thick line
+        draw.line([(x0, y0), (x1, y1)], fill=color, width=int(cell_size*0.8))
 
-    # Draw cells
-    for r in range(GRID_ROWS):
-        for c in range(GRID_COLS):
-            x0, y0 = pad + c * cell, pad + r * cell
-            draw.rectangle([x0, y0, x0 + cell, y0 + cell], outline=(50, 60, 80), width=2)
+    # Draw grid cells
+    for r in range(rows):
+        for c in range(cols):
+            x0 = padding + c * cell_size
+            y0 = padding + r * cell_size
+            x1 = x0 + cell_size
+            y1 = y0 + cell_size
+            
+            # Cell border
+            draw.rectangle([x0, y0, x1, y1], outline=(50, 50, 50), width=2)
+            
+            # Letter
             ch = grid[r][c].upper()
-            bbox = draw.textbbox((0, 0), ch, font=cell_font)
+            bbox = draw.textbbox((0, 0), ch, font=font)
             tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            draw.text((x0 + (cell - tw)/2, y0 + (cell - th)/2 - 4), ch, fill=(255, 255, 255), font=cell_font)
+            
+            tx = x0 + (cell_size - tw) / 2
+            ty = y0 + (cell_size - th) / 2 - 4
+            draw.text((tx, ty), ch, fill=(255, 255, 255), font=font)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG")
@@ -128,7 +194,6 @@ class WordGridGame:
         self.message_id: Optional[int] = None
         self.timer_task: Optional[asyncio.Task] = None
         self.last_activity = datetime.now(timezone.utc)
-        self.hint_given_auto = False
 
     def solve_word(self, idx: int, user_id: int, user_name: str, mention: str) -> bool:
         if idx in self.solved_indices: return False
@@ -140,7 +205,6 @@ class WordGridGame:
         self.solved_indices.add(idx)
         self.scores[user_id] += points
         self.last_activity = datetime.now(timezone.utc)
-        self.hint_given_auto = False
         return True
 
     def _points_for(self, idx: int) -> int:
@@ -165,5 +229,3 @@ def check_guess(game: WordGridGame, guess: str) -> Optional[int]:
     for i, w in enumerate(game.words):
         if i not in game.solved_indices and w.lower() == guess: return i
     return None
-
-# Database wrappers (stats, persist, etc.) remain same as before
