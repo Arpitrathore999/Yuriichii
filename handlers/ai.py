@@ -96,6 +96,9 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "syndicate", "joinsyndicate", "leavesyndicate", "syndicateinfo",
     "syndicatestats", "syndicatetop", "shadowhelp", "syndicatehelp",
     "uno",
+       # ── WordGrid ──
+    "new", "new_hard", "grid", "gridhard",
+    "hint", "gridtop", "gridstats", "gridhelp",
 ]
 
 
