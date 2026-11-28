@@ -151,7 +151,11 @@ def _render_help() -> str:
         "<b>🎮 ꜱᴛᴀʀᴛ ᴀ ɢᴀᴍᴇ:</b>\n"
         "• <code>/new4</code> — 4-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
         "• <code>/new5</code> — 5-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
-        "• <code>/new6</code> — 6-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n\n"
+        "• <code>/new6</code> — 6-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
+        "• <code>/new7</code> — 7-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
+        "• <code>/new8</code> — 8-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
+        "• <code>/new9</code> — 9-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n"
+        "• <code>/new10</code> — 10-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅ\n\n"
         "<b>🎯 ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ:</b>\n"
         "• ꜱᴇɴᴅ ᴡᴏʀᴅꜱ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ ᴛᴏ ɢᴜᴇꜱꜱ\n"
         f"• ᴍᴀx <b>{MAX_ATTEMPTS}</b> ᴀᴛᴛᴇᴍᴘᴛꜱ ᴘᴇʀ ɢᴀᴍᴇ\n"
@@ -169,7 +173,7 @@ def _render_help() -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  START GAME — combined handler for /new4, /new5, /new6
+#  START GAME — combined handler for /new4 ... /new10
 # ══════════════════════════════════════════════════════════════════════════════
 async def _start_game(_, message: Message, length: int):
     if not _is_group(message):
@@ -236,10 +240,13 @@ async def _start_game(_, message: Message, length: int):
 
 
 @app.on_message(
-    filters.command(["new4", "new5", "new6"], prefixes=PREFIXES) & filters.group
+    filters.command(
+        ["new4", "new5", "new6", "new7", "new8", "new9", "new10"],
+        prefixes=PREFIXES,
+    ) & filters.group
 )
 async def cmd_new_any(_, message: Message):
-    """Handle /new4, /new5, /new6 in one handler."""
+    """Handle /new4 ... /new10 in one handler."""
     if not message.command:
         return
 
@@ -249,7 +256,6 @@ async def cmd_new_any(_, message: Message):
 
     print(f"[WordSeek] cmd_new_any — raw={cmd!r}", flush=True)
 
-    # Extract last char (4, 5, or 6)
     if not cmd.startswith("new"):
         return
     try:
@@ -258,7 +264,7 @@ async def cmd_new_any(_, message: Message):
         print(f"[WordSeek] invalid command: {cmd!r}", flush=True)
         return
 
-    if length not in (4, 5, 6):
+    if length not in (4, 5, 6, 7, 8, 9, 10):
         return
 
     await _start_game(_, message, length)
@@ -553,7 +559,6 @@ async def wordseek_guess_handler(_, message: Message):
             )
             await _safe_reply(message, win_msg, parse_mode=ParseMode.HTML)
 
-            # Positive reaction on the winning message
             await _safe_react(message, "🎉")
 
             remove_game(message.chat.id)
