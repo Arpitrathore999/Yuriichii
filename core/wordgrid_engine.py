@@ -1,237 +1,220 @@
-# --------------------------------------------------------------------------------
-#  Elara © 2026
-#  core/wordgrid_engine.py — 🧩 WordGrid Engine (Big Word Pool & 3-9 Letters)
-# --------------------------------------------------------------------------------
-
+# Elara © 2026 — WordGrid engine
 from __future__ import annotations
-import asyncio
+
 import io
 import random
 from datetime import datetime, timezone
 from typing import Optional
+
 from PIL import Image, ImageDraw, ImageFont
-from database.mongo import db
+from database.mongo import db, users
 
 ELARA_BOT_ID = 8899359004
 HINT_COST = 500
-
 POINTS_NORMAL = {"first": 3, "middle": 2, "last": 4}
-POINTS_HARD   = {"first": 4, "middle": 3, "last": 6}
+POINTS_HARD = {"first": 4, "middle": 3, "last": 6}
 
-# Colorful lines for highlights
-LINE_COLORS = [
-    (220, 50, 50), (50, 130, 220), (50, 200, 50), (230, 150, 50), 
-    (150, 50, 220), (50, 200, 200), (220, 50, 180), (180, 180, 50),
-    (100, 150, 250), (100, 250, 150), (250, 150, 100), (150, 250, 150)
-]
+NORMAL_WORDS_POOL = """
+CAT DOG SUN RUN FLY BOX CAR BUS TIN WIN BAT CUP PEN MAP JAR
+BIRD FISH TREE MOON STAR FIRE WIND RAIN SNOW GOLD TIME BOOK DOOR GAME JUMP LOVE PLAY WALK
+APPLE TIGER MONEY HOUSE WATER HAPPY WORLD MUSIC DREAM LIGHT STONE RIVER CLOUD TRAIN PLANT CHAIR TABLE
+DRAGON THINGS SUMMER WINTER FLOWER ROCKET PLANET GALAXY SCHOOL FRIEND FAMILY MONKEY GUITAR CASTLE FOREST
+PLAYING TEACHER CALLING PRIVATE FITNESS MACHINE PICTURE JOURNEY BALLOON CHICKEN DIAMOND FREEDOM HISTORY KITCHEN
+ELEPHANT MOUNTAIN SANDWICH TREASURE UMBRELLA BIRTHDAY COMPUTER VACATION SURPRISE TOGETHER TOMORROW QUESTION
+""".split()
 
-DIRECTIONS = [(0, 1), (1, 0), (1, 1), (1, -1), (0, -1), (-1, 0), (-1, -1), (-1, 1)]
+HARD_WORDS_POOL = """
+STUN THUS FROM GRIP HACK MYTH RIFT VEIL ZONE ECHO
+ABYSS QUIRK HYPER TOXIC VIVID OZONE KARMA LYRIC NYMPH PRISM QUERY RHYME SUEDE TWIXT
+CRYSTAL PHANTOM PUZZLE MYSTIC SHADOW SPIRIT ZOMBIE VAMPIRE WIZARD KNIGHT CIPHER GALAXY NEBULA OXYGEN ZIGZAG
+HARDCORE ABYSSAL QUIXOTIC ECLIPSE ELIXIR FOSSIL GLACIER HYBRID JIGSAW KINETIC OBELISK QUANTUM RHOMBUS SPHINX
+ASTRONAUT METEORITE PARALLAX SYMBIOSIS TELESCOPE VORTEXES WEREWOLF CHRONICLE DYNAMICS EUPHORIA FRACTURE GRAVITY HOLOGRAM
+ADVENTURE BEAUTIFUL CROCODILE CHOCOLATE BUTTERFLY DANGEROUS EVANESCENT FASCINATING HYPOTHESIS ILLUMINATE JUGGERNAUT LABORATORY
+""".split()
 
-# ── HUGE NORMAL WORD POOL (3 to 8 letters) ──
-NORMAL_WORDS_POOL = [
-    # 3 Letters
-    "CAT", "DOG", "SUN", "RUN", "FLY", "BOX", "CAR", "BUS", "TIN", "WIN", "BAT", "CUP", "PEN", "MAP", "JAR",
-    # 4 Letters
-    "BIRD", "FISH", "TREE", "MOON", "STAR", "FIRE", "WIND", "RAIN", "SNOW", "GOLD", "TIME", "BOOK", "DOOR", "GAME", "JUMP", "LOVE", "PLAY", "WALK",
-    # 5 Letters
-    "APPLE", "TIGER", "MONEY", "HOUSE", "WATER", "HAPPY", "WORLD", "MUSIC", "DREAM", "LIGHT", "STONE", "RIVER", "CLOUD", "TRAIN", "PLANT", "CHAIR", "TABLE",
-    # 6 Letters
-    "DRAGON", "THINGS", "SUMMER", "WINTER", "FLOWER", "ROCKET", "PLANET", "GALAXY", "SCHOOL", "FRIEND", "FAMILY", "MONKEY", "GUITAR", "CASTLE", "FOREST",
-    # 7 Letters
-    "PLAYING", "TEACHER", "CALLING", "PRIVATE", "FITNESS", "MACHINE", "PICTURE", "JOURNEY", "BALLOON", "CHICKEN", "DIAMOND", "FREEDOM", "HISTORY", "KITCHEN",
-    # 8 Letters
-    "ELEPHANT", "MOUNTAIN", "SANDWICH", "TREASURE", "UMBRELLA", "BIRTHDAY", "COMPUTER", "VACATION", "SURPRISE", "TOGETHER", "TOMORROW", "QUESTION", "BEAUTIFUL"
-]
+DIRECTIONS = [(0,1),(1,0),(1,1),(1,-1),(0,-1),(-1,0),(-1,-1),(-1,1)]
+LINE_COLORS = [(220,50,50),(50,130,220),(50,200,50),(230,150,50),(150,50,220),
+               (50,200,200),(220,50,180),(180,180,50),(100,150,250),(100,250,150)]
 
-# ── HUGE HARD WORD POOL (4 to 9 letters) ──
-HARD_WORDS_POOL = [
-    # 4 Letters
-    "STUN", "THUS", "FROM", "GRIP", "ADAPT", "HACK", "BRICK", "FROST", "THING", "THONG", "MYTH", "RIFT", "VEIL", "ZONE", "ECHO",
-    # 5 Letters
-    "ABYSS", "QUIRK", "ZEPHYR", "HYPER", "TOXIC", "VIVID", "OZONE", "KARMA", "LYRIC", "NYMPH", "PRISM", "QUERY", "RHYME", "SUEDE", "TWIXT",
-    # 6 Letters
-    "CRYSTAL", "PHANTOM", "PUZZLE", "MYSTIC", "SHADOW", "SPIRIT", "ZOMBIE", "VAMPIRE", "WIZARD", "KNIGHT", "CIPHER", "GALAXY", "NEBULA", "OXYGEN", "ZIGZAG",
-    # 7 Letters
-    "HARDCORE", "ABYSSAL", "QUIXOTIC", "LABYRINTH", "ECLIPSE", "ELIXIR", "FOSSIL", "GLACIER", "HYBRID", "JIGSAW", "KINETIC", "OBELISK", "QUANTUM", "RHOMBUS", "SPHINX",
-    # 8 Letters
-    "ASTRONAUT", "METEORITE", "PARALLAX", "SYMBIOSIS", "TELESCOPE", "VORTEXES", "WEREWOLF", "CHRONICLE", "DYNAMICS", "EUPHORIA", "FRACTURE", "GRAVITY", "HOLOGRAM",
-    # 9 Letters
-    "ADVENTURE", "BEAUTIFUL", "CROCODILE", "CHOCOLATE", "BUTTERFLY", "CATASTROPHE", "DANGEROUS", "EVANESCENT", "FASCINATING", "HYPOTHESIS", "ILLUMINATE", "JUGGERNAUT", "LABORATORY"
-]
+def _now():
+    return datetime.now(timezone.utc)
 
 def _pick_words(hard: bool) -> list[str]:
-    pool = [w.upper() for w in (HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)]
-    
-    # Normal: 3 to 8, Hard: 4 to 9
-    if hard:
-        lens_needed = [4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8, 8, 9, 9]
-    else:
-        lens_needed = [3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8]
-        
-    selected = []
-    for l in lens_needed:
-        matches = [w for w in pool if len(w) == l and w not in selected]
-        if matches:
-            selected.append(random.choice(matches))
-        else:
-            fallback = [w for w in pool if len(w) == l and w not in selected]
-            if fallback: 
-                selected.append(random.choice(fallback))
-            else: 
-                selected.append(random.choice([w for w in pool if w not in selected]))
-            
-    random.shuffle(selected)
-    return selected[:14] # 14 words per round for more challenge
+    pool = list(dict.fromkeys(w for w in (HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)
+                              if (4 <= len(w) <= 9 if hard else 3 <= len(w) <= 8)))
+    random.shuffle(pool)
+    # Keep the board solvable and exactly ten words.
+    return pool[:10]
 
-def _make_grid(words: list[str], hard: bool) -> tuple[list[list[str]], list[dict]]:
-    rows = 10 if hard else 8
-    cols = 10 if hard else 8
-    grid = [["" for _ in range(cols)] for _ in range(rows)]
-    placements = []
-    
-    for word in words:
-        placed = False
-        for _ in range(1000):
-            direction = random.choice(DIRECTIONS)
-            dr, dc = direction
-            row, col = random.randint(0, rows - 1), random.randint(0, cols - 1)
-            end_r, end_c = row + dr * (len(word) - 1), col + dc * (len(word) - 1)
-            
-            if not (0 <= end_r < rows and 0 <= end_c < cols):
-                continue
-                
-            ok = True
-            cells = []
-            for i, ch in enumerate(word):
-                r, c = row + dr * i, col + dc * i
-                if grid[r][c] != "" and grid[r][c] != ch:
-                    ok = False; break
-                cells.append((r, c))
-                
-            if not ok: continue
-            
-            for i, ch in enumerate(word):
-                r, c = row + dr * i, col + dc * i
-                grid[r][c] = ch
-                
-            placements.append({"word": word.upper(), "cells": cells})
-            placed = True
-            break
-            
-    for r in range(rows):
-        for c in range(cols):
-            if grid[r][c] == "":
-                grid[r][c] = random.choice("abcdefghijklmnopqrstuvwxyz")
-                
-    return grid, placements
+def _make_grid(words: list[str], hard: bool):
+    rows = cols = 10 if hard else 9
+    for _attempt in range(30):
+        grid = [["" for _ in range(cols)] for _ in range(rows)]
+        placements = []
+        ordered = sorted(words, key=len, reverse=True)
+        ok_all = True
+        for word in ordered:
+            candidates = []
+            for dr, dc in DIRECTIONS:
+                for r in range(rows):
+                    for c in range(cols):
+                        er, ec = r + dr*(len(word)-1), c + dc*(len(word)-1)
+                        if not (0 <= er < rows and 0 <= ec < cols):
+                            continue
+                        cells = [(r+dr*i, c+dc*i) for i in range(len(word))]
+                        if all(grid[rr][cc] in ("", ch) for (rr,cc),ch in zip(cells,word)):
+                            candidates.append(cells)
+            if not candidates:
+                ok_all = False
+                break
+            cells = random.choice(candidates)
+            for (rr,cc), ch in zip(cells,word):
+                grid[rr][cc] = ch
+            placements.append({"word": word, "cells": cells})
+        if ok_all:
+            random.shuffle(placements)
+            for r in range(rows):
+                for c in range(cols):
+                    if not grid[r][c]:
+                        grid[r][c] = random.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+            return grid, placements
+    raise RuntimeError("Could not create a complete WordGrid board")
 
-def _render_grid_image(grid: list[list[str]], solved_placements: list[dict], hard: bool) -> bytes:
-    cell_size = 65 if hard else 75
-    padding = 20
-    rows = len(grid)
-    cols = len(grid[0])
-    
-    w = cols * cell_size + padding * 2
-    h = rows * cell_size + padding * 2
-    
-    img = Image.new("RGB", (w, h), (10, 10, 10))
+def _render_grid_image(grid, solved_placements, hard: bool) -> bytes:
+    cell = 62 if hard else 68
+    pad = 18
+    rows, cols = len(grid), len(grid[0])
+    img = Image.new("RGB", (cols*cell+pad*2, rows*cell+pad*2), (14,17,25))
     draw = ImageDraw.Draw(img)
-    
     try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 38)
-    except:
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
+    except Exception:
         font = ImageFont.load_default()
-
-    # Draw Colorful Highlights
-    for i, p in enumerate(solved_placements):
-        cells = p["cells"]
-        if not cells: continue
-        color = LINE_COLORS[i % len(LINE_COLORS)]
-        r0, c0 = cells[0]
-        r1, c1 = cells[-1]
-        
-        x0 = padding + c0 * cell_size + cell_size/2
-        y0 = padding + r0 * cell_size + cell_size/2
-        x1 = padding + c1 * cell_size + cell_size/2
-        y1 = padding + r1 * cell_size + cell_size/2
-        
-        draw.line([(x0, y0), (x1, y1)], fill=color, width=int(cell_size*0.75), joint="curve")
-
-    # Draw Grid & Letters
+    for i, placement in enumerate(solved_placements):
+        points = [(pad+c*cell+cell/2, pad+r*cell+cell/2) for r,c in placement["cells"]]
+        if len(points) > 1:
+            draw.line(points, fill=LINE_COLORS[i % len(LINE_COLORS)], width=int(cell*.72))
     for r in range(rows):
         for c in range(cols):
-            x0 = padding + c * cell_size
-            y0 = padding + r * cell_size
-            x1 = x0 + cell_size
-            y1 = y0 + cell_size
-            
-            draw.rectangle([x0, y0, x1, y1], outline=(200, 200, 200), width=2)
-            
-            ch = grid[r][c].upper()
-            bbox = draw.textbbox((0, 0), ch, font=font)
-            tw, th = bbox[2] - bbox[0], bbox[3] - bbox[1]
-            
-            tx = x0 + (cell_size - tw) / 2
-            ty = y0 + (cell_size - th) / 2 - 8
-            draw.text((tx, ty), ch, fill=(255, 255, 255), font=font)
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
+            x, y = pad+c*cell, pad+r*cell
+            draw.rectangle((x,y,x+cell,y+cell), outline=(115,125,145), width=2)
+            ch = str(grid[r][c]).upper()
+            b = draw.textbbox((0,0), ch, font=font)
+            draw.text((x+(cell-(b[2]-b[0]))/2, y+(cell-(b[3]-b[1]))/2-4),
+                      ch, font=font, fill=(250,250,255))
+    out = io.BytesIO()
+    img.save(out, "PNG")
+    return out.getvalue()
 
 class WordGridGame:
-    def __init__(self, chat_id: int, mode: str, hard: bool, wager: int = 0, starter_id: int = 0, starter_name: str = ""):
+    def __init__(self, chat_id: int, mode="free", hard=False, wager=0,
+                 starter_id=0, starter_name="", **kwargs):
         self.chat_id = int(chat_id)
         self.mode = mode
-        self.hard = hard
-        self.wager = int(wager)
-        self.starter_id = int(starter_id)
-        self.starter_name = starter_name
-        self.state = "playing" if mode == "free" else "lobby"
-        self.words: list[str] = []
-        self.solved_indices: set[int] = set()
-        self.solved_by: dict[int, int] = {} # To track who guessed the word
-        self.scores: dict[int, int] = {}
-        self.names: dict[int, str] = {}
-        self.mentions: dict[int, str] = {}
-        self.participants: set[int] = set()
-        self.grid: list[list[str]] = []
-        self.placements: list[dict] = []
-        self.message_id: Optional[int] = None
-        self.last_activity = datetime.now(timezone.utc)
+        self.hard = bool(hard)
+        self.wager = int(wager or 0)
+        self.starter_id = int(starter_id or 0)
+        self.starter_name = starter_name or ""
+        self.state = kwargs.get("state", "playing" if mode == "free" else "lobby")
+        self.words = list(kwargs.get("words", []))
+        self.solved_indices = set(kwargs.get("solved_indices", []))
+        self.solved_by = {int(k):int(v) for k,v in kwargs.get("solved_by", {}).items()}
+        self.scores = {int(k):int(v) for k,v in kwargs.get("scores", {}).items()}
+        self.names = {int(k):v for k,v in kwargs.get("names", {}).items()}
+        self.mentions = {int(k):v for k,v in kwargs.get("mentions", {}).items()}
+        self.participants = set(int(x) for x in kwargs.get("participants", []))
+        self.confirmed = set(int(x) for x in kwargs.get("confirmed", []))
+        self.grid = kwargs.get("grid", [])
+        self.placements = kwargs.get("placements", [])
+        self.message_id = kwargs.get("message_id")
+        self.lobby_message_id = kwargs.get("lobby_message_id")
+        self.last_activity = kwargs.get("last_activity") or _now()
+        self.started_at = kwargs.get("started_at") or _now()
+        self.hint_used = set(str(x) for x in kwargs.get("hint_used", []))
+        self.auto_hint_sent = bool(kwargs.get("auto_hint_sent", False))
+        self.payout_done = bool(kwargs.get("payout_done", False))
+        self.created_at = kwargs.get("created_at") or _now()
 
-    def solve_word(self, idx: int, user_id: int, user_name: str, mention: str) -> bool:
-        if idx in self.solved_indices: return False
-        if user_id not in self.scores:
-            self.scores[user_id] = 0
-            self.names[user_id] = user_name
-            self.mentions[user_id] = mention
-        points = self._points_for(idx)
-        self.solved_indices.add(idx)
-        self.solved_by[idx] = user_id
-        self.scores[user_id] += points
-        self.last_activity = datetime.now(timezone.utc)
-        return True
-
-    def _points_for(self, idx: int) -> int:
+    def _points_for(self, idx):
         table = POINTS_HARD if self.hard else POINTS_NORMAL
-        if idx == 0: return table["first"]
-        if len(self.solved_indices) == len(self.words) - 1: return table["last"]
+        if len(self.solved_indices) == 0:
+            return table["first"]
+        if len(self.solved_indices) == len(self.words)-1:
+            return table["last"]
         return table["middle"]
 
-    def all_solved(self) -> bool: return len(self.solved_indices) >= len(self.words)
-    def is_playing(self) -> bool: return self.state == "playing"
+    def solve_word(self, idx, user_id, user_name, mention):
+        if idx in self.solved_indices:
+            return 0
+        points = self._points_for(idx)
+        uid = int(user_id)
+        self.solved_indices.add(idx)
+        self.solved_by[idx] = uid
+        self.scores[uid] = self.scores.get(uid, 0) + points
+        self.names[uid] = user_name
+        self.mentions[uid] = mention
+        self.last_activity = _now()
+        return points
+
+    def all_solved(self):
+        return len(self.solved_indices) == len(self.words)
+
+    def is_playing(self):
+        return self.state == "playing"
+
+    def to_doc(self):
+        return {
+            "_id": self.chat_id, "chat_id": self.chat_id, "mode": self.mode,
+            "hard": self.hard, "wager": self.wager, "starter_id": self.starter_id,
+            "starter_name": self.starter_name, "state": self.state, "words": self.words,
+            "solved_indices": list(self.solved_indices),
+            "solved_by": {str(k):v for k,v in self.solved_by.items()},
+            "scores": {str(k):v for k,v in self.scores.items()},
+            "names": {str(k):v for k,v in self.names.items()},
+            "mentions": {str(k):v for k,v in self.mentions.items()},
+            "participants": list(self.participants), "confirmed": list(self.confirmed),
+            "grid": self.grid, "placements": self.placements,
+            "message_id": self.message_id, "lobby_message_id": self.lobby_message_id,
+            "last_activity": self.last_activity, "started_at": self.started_at,
+            "hint_used": list(self.hint_used), "auto_hint_sent": self.auto_hint_sent,
+            "payout_done": self.payout_done, "created_at": self.created_at,
+        }
 
 ACTIVE_GAMES: dict[int, WordGridGame] = {}
-def get_game(chat_id: int) -> Optional[WordGridGame]: return ACTIVE_GAMES.get(int(chat_id))
-def create_game(chat_id: int, **kwargs) -> WordGridGame:
-    g = WordGridGame(chat_id, **kwargs)
-    ACTIVE_GAMES[int(chat_id)] = g
-    return g
-def remove_game(chat_id: int): ACTIVE_GAMES.pop(int(chat_id), None)
 
-def check_guess(game: WordGridGame, guess: str) -> Optional[int]:
-    guess = guess.lower().strip()
-    for i, w in enumerate(game.words):
-        if w.lower() == guess: return i
+def get_game(chat_id):
+    return ACTIVE_GAMES.get(int(chat_id))
+
+def create_game(chat_id, **kwargs):
+    game = WordGridGame(chat_id, **kwargs)
+    ACTIVE_GAMES[int(chat_id)] = game
+    return game
+
+def remove_game(chat_id):
+    ACTIVE_GAMES.pop(int(chat_id), None)
+
+async def save_game(game):
+    if db is not None:
+        await db["wordgrid_games"].replace_one({"_id": game.chat_id}, game.to_doc(), upsert=True)
+
+async def load_games():
+    if db is None:
+        return
+    async for doc in db["wordgrid_games"].find({"state": {"$in":["lobby","playing"]}}):
+        doc.pop("_id", None)
+        try:
+            game = WordGridGame(doc.pop("chat_id"), **doc)
+            ACTIVE_GAMES[game.chat_id] = game
+        except Exception as exc:
+            print(f"[WORDGRID] restore failed: {exc}")
+
+async def delete_saved_game(chat_id):
+    if db is not None:
+        await db["wordgrid_games"].delete_one({"_id": int(chat_id)})
+
+def check_guess(game, guess):
+    guess = guess.strip().upper()
+    for i, word in enumerate(game.words):
+        if word == guess:
+            return i
     return None
