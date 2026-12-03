@@ -11,8 +11,8 @@ from modules.social.actions import action, get_gif_file_id, mention as _mention
 from modules.social.settings import DEFAULT_CAPTIONS
 
 COMMANDS = [
-    "hug", "kiss", "bite", "slap", "punch", "cuddle", "pat", "highfive",
-    "flirt", "love", "crush", "couple"
+    "Hᴜɢ", "Kɪꜱꜱ", "Bɪᴛᴇ", "Sʟᴀᴘ", "Pᴜɴᴄʜ", "Cᴜᴅᴅʟᴇ", "Pᴀᴛ", "Hɪɢʜꜰɪᴠᴇ",
+    "Fʟɪʀᴛ", "Lᴏᴠᴇ", "Cʀᴜꜱʜ", "Cᴏᴜᴘʟᴇ"
 ]
 
 def _plain(text):
@@ -104,12 +104,13 @@ async def social(_, message):
                 pass
 
     if target is None:
-        return await message.reply(f"❌ Reply to a user's message or use /{command} @username.")
+        return await message.reply(f"Rᴇᴘʟʏ ᴛᴏ ꜱᴏᴍᴇᴏɴᴇ'ꜱ ᴍᴇꜱꜱᴀɢᴇ ᴛᴏ {command} ᴛʜᴇᴍ 💗")
     
     if getattr(target, "is_bot", False):
-        return await message.reply("🤖 You can't target a bot with this command.")
+        return await message.reply("Yᴏᴜ ᴄᴀɴ'ᴛ {command} ᴛᴏ ᴀ ʙᴏᴛ! 🤖❌")
     if message.from_user and target.id == message.from_user.id:
-        return await message.reply("❌ You can't use this command on yourself.")
+        return await message.reply("❌ Yᴏᴜ ᴄᴀɴ'ᴛ ᴜꜱᴇ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ ᴏɴ ʏᴏᴜʀꜱᴇʟꜰ.
+        ")
 
     # 4. Action Text & Send
     try:
