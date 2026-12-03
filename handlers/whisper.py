@@ -157,11 +157,20 @@ async def whisper_inline(client, inline_query):
     }
 
     # Initial message
-    whisper_message = (
-        f"🤫 ᴘꜱꜱᴛ... {clickable_recipient}, "
-        "ᴛʜɪꜱ ɪꜱ ᴊᴜꜱᴛ ꜰᴏʀ ʏᴏᴜ!\n"
-        "🔐 ᴋᴇᴇᴘ ɪᴛ ᴘʀɪᴠᴀᴛᴇ. 💌"
-    )
+    recipient_name = html.escape(
+    recipient.first_name or "User"
+)
+
+clickable_recipient = (
+    f'<a href="tg://user?id={recipient.id}">'
+    f'{recipient_name}</a>'
+)
+
+whisper_message = (
+    f"🤫 ᴘꜱꜱᴛ... {clickable_recipient}, "
+    "ᴛʜɪꜱ ɪꜱ ᴊᴜꜱᴛ ꜰᴏʀ ʏᴏᴜ!\n"
+    "🔐 ᴋᴇᴇᴘ ɪᴛ ᴘʀɪᴠᴀᴛᴇ. 💌"
+)
 
     keyboard = InlineKeyboardMarkup(
         [
