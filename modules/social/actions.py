@@ -2,13 +2,11 @@ import random
 from pathlib import Path
 
 from .settings import get_social_data, DEFAULT_CAPTIONS
-from .relationship import get_status, set_status, clear_status
 
 SUPPORTED_MEDIA = {".gif", ".mp4", ".webm", ".jpg", ".jpeg", ".png", ".webp"}
 
 
 def mention(user):
-    """Synchronous mention to avoid breaking normal text flow."""
     if not user:
         return "User"
         
@@ -76,20 +74,6 @@ async def action(message, command, target):
     template = random.choice(captions) if captions else "{a} interacted with {b} ❤️"
     text = render_caption(template, a, b)
 
-    if command == "propose":
-        status = await get_status(message.from_user.id, target.id)
-        if status in {"engaged", "married"}:
-            return "💍 Tum dono ka relationship already hai. ❤️"
-            
-    elif command == "marriage":
-        status = await get_status(message.from_user.id, target.id)
-        if status != "engaged":
-            return "❌ Pehle proposal accept hona chahiye. 💍"
-            
-    elif command == "divorce":
-        status = await get_status(message.from_user.id, target.id)
-        if status != "married":
-            return "😭 Tum dono married hi nahi ho."
-        await clear_status(message.from_user.id, target.id)
-
+    # Propose, marriage, divorce ka logic ab handlers/marriage.py me shift ho chuka hai.
+    
     return text
