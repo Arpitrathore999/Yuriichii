@@ -8,6 +8,10 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 from core.bot import app
 from utils.helpers import get_reply_target
 
+# 🔥 Import economy functions
+from core.database import get_user, remove_coins, add_coins
+from core.card_engine import ELARA_BOT_ID
+
 from modules.social.actions import action, get_gif_file_id, mention as _mention
 from modules.social.settings import DEFAULT_CAPTIONS
 from modules.social.relationship import get_partner, get_status, clear_status, set_status
@@ -16,6 +20,8 @@ COMMANDS = [
     "hug", "kiss", "bite", "slap", "punch", "cuddle", "pat", "highfive",
     "flirt", "love", "crush", "couple", "propose", "marriage", "divorce"
 ]
+
+DIVORCE_COST = 2000
 
 def _plain(text):
     return re.sub(r"<[^>]+>", "", str(text or "")).strip()
@@ -73,7 +79,7 @@ async def _send_social_random_media(message, command, caption, reply_markup=None
 async def social(_, message):
     command = (message.command[0] if message.command else "").lower().lstrip("/!.#")
 
-    # 1. Crush & Couple logic
+    # 1. Crush
     if command == "crush":
         target = get_reply_target(message)
         if not target:
@@ -86,6 +92,7 @@ async def social(_, message):
         caption = _special_caption("crush", _mention(target), _mention(crush))
         return await _send_social_random_media(message, "crush", caption)
 
+    # 2. Couple
     if command == "couple":
         candidates = await _get_random_members(message._client, message.chat.id)
         if len(candidates) < 2:
@@ -94,7 +101,7 @@ async def social(_, message):
         caption = _special_caption("couple", _mention(x), _mention(y))
         return await _send_social_random_media(message, "couple", caption)
 
-    # 2. Get target
+    # 3. Target Resolve
     target = get_reply_target(message)
     if target is None and len(message.command or []) >= 2:
         username = str(message.command[1]).lstrip("@").strip()
@@ -104,7 +111,7 @@ async def social(_, message):
             except Exception:
                 pass
 
-    # 3. Marriage status without target
+    # 4. /marriage Status (Without Target)
     if target is None and command == "marriage":
         user_mention = _mention(message.from_user)
         partner_info = await get_partner(message.from_user.id)
@@ -126,29 +133,57 @@ async def social(_, message):
         )
         return await message.reply(status_text, parse_mode=ParseMode.HTML)
 
-    # 4. Validation
+    # 5. Target Missing Fallback
     if target is None:
         return await message.reply(f"❌ Reply to a user's message or use /{command} @username.")
+    
     if getattr(target, "is_bot", False):
         return await message.reply("🤖 You can't target a bot with this command.")
     if message.from_user and target.id == message.from_user.id:
         return await message.reply("❌ You can't use this command on yourself.")
 
-    # 5. Check status for propose/marriage
+    # 6. Propose/Marriage Status Check
     status = await get_status(message.from_user.id, target.id)
     if command == "propose" and status in ["engaged", "married"]:
         return await message.reply("💍 Tum dono ka relationship already hai. ❤️")
     if command == "marriage" and status != "engaged":
         return await message.reply("❌ Pehle proposal accept hona chahiye. 💍")
 
-    # 6. Generate GIF + Caption
+    # 🔥 7. Divorce Charge Check
+    if command == "divorce":
+        if status != "married":
+            return await message.reply("😭 Tum dono married hi nahi ho.")
+            
+        user_doc = await get_user(message.from_user.id)
+        balance = int(user_doc.get("coins", 0)) if user_doc else 0
+        
+        if balance < DIVORCE_COST:
+            return await message.reply(
+                f"❌ <b>Insufficient balance!</b>\n\n"
+                f"Divorce karne ke liye <code>{DIVORCE_COST}</code> Edollers chahiye.\n"
+                f"Your balance: <code>{balance}</code>",
+                parse_mode=ParseMode.HTML
+            )
+            
+        # Deduct fee
+        success = await remove_coins(message.from_user.id, DIVORCE_COST)
+        if not success:
+            return await message.reply("❌ Failed to deduct balance. Try again later.")
+            
+        # Send fee to Elara Bot
+        await add_coins(ELARA_BOT_ID, DIVORCE_COST)
+        
+        # Clear relationship
+        await clear_status(message.from_user.id, target.id)
+
+    # 8. Generate Caption & GIF
     try:
         text = await action(message, command, target)
     except Exception as e:
         print(f"[SOCIAL ACTION ERROR] {type(e).__name__}: {e}", flush=True)
         text = f"❤️ {getattr(message.from_user, 'first_name', 'Someone')} interacted with {getattr(target, 'first_name', 'someone')}!"
 
-    # 7. Add Accept/Reject Buttons if it's propose/marriage
+    # 9. Add Accept/Reject Buttons for Propose/Marriage
     reply_markup = None
     if command in ["propose", "marriage"]:
         action_type = "prop" if command == "propose" else "marr"
@@ -158,8 +193,11 @@ async def social(_, message):
                 InlineKeyboardButton("❌ Reject", callback_data=f"soc:rej:{action_type}:{message.from_user.id}:{target.id}")
             ]
         ])
+    elif command == "divorce":
+        # Append fee message to divorce caption
+        text += f"\n\n💸 <i>{DIVORCE_COST} Edollers deducted from your balance.</i>"
 
-    # 8. Send with GIF and Buttons
+    # 10. Send Message
     await _send_social_random_media(message, command, text, reply_markup=reply_markup)
 
 
@@ -197,7 +235,6 @@ async def social_accept_reject(_, q):
         
         msg = "💍 <b>Proposal Accepted! You are now engaged.</b>" if cmd_type == "prop" else "💒 <b>Marriage Accepted! You are now married.</b>"
         
-        # Edit the GIF's caption and remove buttons
         await q.message.edit_caption(
             caption=msg, 
             parse_mode=ParseMode.HTML,
