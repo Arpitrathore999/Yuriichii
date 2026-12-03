@@ -3,26 +3,18 @@ from pathlib import Path
 
 from .settings import get_social_data, DEFAULT_CAPTIONS
 from .relationship import get_status, set_status, clear_status
-from core.bot import app
 
 SUPPORTED_MEDIA = {".gif", ".mp4", ".webm", ".jpg", ".jpeg", ".png", ".webp"}
 
 
-async def mention(user):
+def mention(user):
+    """Synchronous mention to avoid breaking normal text flow."""
     if not user:
         return "User"
         
     user_id = getattr(user, "id", None)
     name = getattr(user, "first_name", None) or getattr(user, "username", None)
     
-    if not name and user_id:
-        try:
-            full_user = await app.get_users(user_id)
-            if full_user:
-                name = getattr(full_user, "first_name", None) or getattr(full_user, "username", None)
-        except Exception as e:
-            print(f"[SOCIAL MENTION FETCH ERROR] {user_id}: {e}", flush=True)
-
     if not name:
         name = getattr(user, "last_name", None)
         
@@ -72,8 +64,8 @@ async def get_gif_file_id(command):
 
 
 async def action(message, command, target):
-    a = await mention(message.from_user)
-    b = await mention(target)
+    a = mention(message.from_user)
+    b = mention(target)
 
     try:
         data = await get_social_data(command)
