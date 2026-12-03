@@ -5,7 +5,7 @@ import secrets
 import logging
 import asyncio
 
-from typing import Dict, Optional
+from typing import Dict
 
 from pyrogram import filters
 from pyrogram.enums import ParseMode
@@ -26,7 +26,7 @@ BOT_USERNAME = "ItzElaraBot"
 # In-memory whisper storage
 _WHISPERS: Dict[str, dict] = {}
 
-# Prevent two simultaneous reads of the same whisper
+# Prevent simultaneous reads
 _WHISPER_LOCK = asyncio.Lock()
 
 
@@ -37,10 +37,8 @@ _WHISPER_LOCK = asyncio.Lock()
 def _find_recipient(query: str):
     """
     Supports:
-      Your secret message @username
-      Your secret message 123456789
-
-    The last matching username or numeric ID is used.
+      Secret message @username
+      Secret message 123456789
     """
 
     matches = list(
@@ -55,10 +53,11 @@ def _find_recipient(query: str):
 
     match = matches[-1]
 
-    if match.group(1):
-        recipient_token = match.group(1)
-    else:
-        recipient_token = match.group(2)
+    recipient_token = (
+        match.group(1)
+        if match.group(1)
+        else match.group(2)
+    )
 
     secret_text = (
         query[:match.start()] + query[match.end():]
@@ -82,7 +81,7 @@ def _help_article():
         input_message_content=InputTextMessageContent(
             "🤫 **How to send a whisper?**\n\n"
             "1. Open any Telegram chat.\n"
-            "2. Type `@ItzElaraBot` followed by your secret message.\n"
+            "2. Type @ItzElaraBot followed by your secret message.\n"
             "3. Add the receiver's @username or User ID.\n"
             "4. Select the whisper result and send it.\n\n"
             "🔐 Only the intended receiver can open it.\n"
@@ -119,7 +118,9 @@ async def whisper_inline(client, inline_query):
         else:
             recipient = await app.get_users(recipient_token)
 
-    except Exception:
+    except Exception as e:
+        logger.warning("Whisper recipient lookup failed: %s", e)
+
         await inline_query.answer(
             results,
             cache_time=0,
@@ -135,9 +136,10 @@ async def whisper_inline(client, inline_query):
         )
         return
 
-    # Generate unique whisper token
+    # Generate unique token
     token = secrets.token_urlsafe(18)
 
+    # Escape recipient name
     recipient_name = html.escape(
         recipient.first_name or "User"
     )
@@ -148,7 +150,7 @@ async def whisper_inline(client, inline_query):
         f'{recipient_name}</a>'
     )
 
-    # Save whisper
+    # Store whisper
     _WHISPERS[token] = {
         "sender_id": inline_query.from_user.id,
         "recipient_id": recipient.id,
@@ -156,21 +158,12 @@ async def whisper_inline(client, inline_query):
         "text": secret_text,
     }
 
-    # Initial message
-    recipient_name = html.escape(
-    recipient.first_name or "User"
-)
-
-clickable_recipient = (
-    f'<a href="tg://user?id={recipient.id}">'
-    f'{recipient_name}</a>'
-)
-
-whisper_message = (
-    f"🤫 ᴘꜱꜱᴛ... {clickable_recipient}, "
-    "ᴛʜɪꜱ ɪꜱ ᴊᴜꜱᴛ ꜰᴏʀ ʏᴏᴜ!\n"
-    "🔐 ᴋᴇᴇᴘ ɪᴛ ᴘʀɪᴠᴀᴛᴇ. 💌"
-)
+    # Initial whisper message
+    whisper_message = (
+        f"🤫 ᴘꜱꜱᴛ... {clickable_recipient}, "
+        "ᴛʜɪꜱ ɪꜱ ᴊᴜꜱᴛ ꜰᴏʀ ʏᴏᴜ!\n"
+        "🔐 ᴋᴇᴇᴘ ɪᴛ ᴘʀɪᴠᴀᴛᴇ. 💌"
+    )
 
     keyboard = InlineKeyboardMarkup(
         [
@@ -236,7 +229,7 @@ async def whisper_callback(client, callback_query):
     token = data.split(":", 2)[2]
     user_id = callback_query.from_user.id
 
-    # Protect one-time reading
+    # One-time read protection
     async with _WHISPER_LOCK:
 
         whisper = _WHISPERS.get(token)
@@ -248,7 +241,7 @@ async def whisper_callback(client, callback_query):
             )
             return
 
-        # Sender can read until receiver opens it
+        # Sender can read until receiver opens
         if user_id == whisper["sender_id"]:
             await callback_query.answer(
                 whisper["text"],
@@ -264,13 +257,13 @@ async def whisper_callback(client, callback_query):
             )
             return
 
-        # Deliver secret first
+        # Deliver secret to receiver
         await callback_query.answer(
             whisper["text"],
             show_alert=True
         )
 
-        # Consume whisper after receiver reads it
+        # Consume whisper
         _WHISPERS.pop(token, None)
 
     # --------------------------------------------------
@@ -285,12 +278,12 @@ async def whisper_callback(client, callback_query):
 
     # Clickable reader name + letter emoji
     read_text = (
-        "✅ ᴡʜɪꜱᴘᴇʀ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴏᴘᴇɴᴇᴅ ʙʏ\n"
+        "✅ ᴡʜɪꜱᴘᴇʀ ꜱᴜᴄᴄᴇꜱꜰᴜʟʟʏ ᴏᴘᴇɴᴇᴅ ʙʏ"
         f'<a href="tg://user?id={reader.id}">'
         f'{reader_name}</a> 💌'
     )
 
-    # Keep only the help button
+    # Keep only help button
     help_keyboard = InlineKeyboardMarkup(
         [
             [
@@ -303,7 +296,8 @@ async def whisper_callback(client, callback_query):
     )
 
     try:
-        # Inline messages use inline_message_id
+
+        # Inline message editing
         if callback_query.inline_message_id:
 
             await app.edit_inline_text(
@@ -314,7 +308,7 @@ async def whisper_callback(client, callback_query):
                 disable_web_page_preview=True
             )
 
-        # Fallback for normal messages
+        # Normal message fallback
         elif callback_query.message:
 
             await callback_query.message.edit_text(
@@ -324,8 +318,14 @@ async def whisper_callback(client, callback_query):
                 disable_web_page_preview=True
             )
 
+        else:
+            logger.warning(
+                "No editable message found for whisper %s",
+                token
+            )
+
     except Exception as e:
         logger.exception(
-            "Failed to update opened whisper message: %s",
+            "Failed to update whisper message: %s",
             e
         )
