@@ -70,7 +70,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     # TTT
     "ttt", "leaderboard",
     # Quote
-    "q", "qhelp", "quotehelp",
+    "q", "qhelp", "quotehelp", "addsticker",
     # ID
     "id", "title", "titlehelp", "whisper", 
     # Add to ALL_COMMANDS list:
