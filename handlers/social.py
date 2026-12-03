@@ -109,8 +109,7 @@ async def social(_, message):
     if getattr(target, "is_bot", False):
         return await message.reply("Yᴏᴜ ᴄᴀɴ'ᴛ {command} ᴛᴏ ᴀ ʙᴏᴛ! 🤖❌")
     if message.from_user and target.id == message.from_user.id:
-        return await message.reply("❌ Yᴏᴜ ᴄᴀɴ'ᴛ ᴜꜱᴇ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ ᴏɴ ʏᴏᴜʀꜱᴇʟꜰ.
-        ")
+        return await message.reply("❌ Yᴏᴜ ᴄᴀɴ'ᴛ ᴜꜱᴇ ᴛʜɪꜱ ᴄᴏᴍᴍᴀɴᴅ ᴏɴ ʏᴏᴜʀꜱᴇʟꜰ.")
 
     # 4. Action Text & Send
     try:
