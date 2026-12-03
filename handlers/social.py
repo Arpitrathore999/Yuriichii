@@ -82,7 +82,7 @@ async def social(_, message):
         if not candidates:
             return await message.reply("❌ Not enough members. 😭")
         crush = random.choice(candidates)
-        caption = _special_caption("crush", await _mention(target), await _mention(crush))
+        caption = _special_caption("crush", _mention(target), _mention(crush))
         return await _send_social_random_media(message, "crush", caption)
 
     if command == "couple":
@@ -90,7 +90,7 @@ async def social(_, message):
         if len(candidates) < 2:
             return await message.reply("❌ Need at least 2 members. 💞")
         x, y = random.sample(candidates, 2)
-        caption = _special_caption("couple", await _mention(x), await _mention(y))
+        caption = _special_caption("couple", _mention(x), _mention(y))
         return await _send_social_random_media(message, "couple", caption)
 
     try:
@@ -108,7 +108,7 @@ async def social(_, message):
 
     # /marriage without target
     if target is None and command == "marriage":
-        user_mention = await _mention(message.from_user)
+        user_mention = _mention(message.from_user)
         partner_info = await get_partner(message.from_user.id)
         
         if partner_info:
@@ -139,7 +139,8 @@ async def social(_, message):
 
     try:
         text = await action(message, command, target)
-    except Exception:
+    except Exception as e:
+        print(f"[SOCIAL ACTION ERROR] {type(e).__name__}: {e}", flush=True)
         text = f"❤️ {getattr(message.from_user, 'first_name', 'Someone')} interacted with {getattr(target, 'first_name', 'someone')}!"
 
     reply_markup = None
@@ -155,7 +156,7 @@ async def social(_, message):
         if "already" not in text and "Pehle proposal" not in text:
             proposer_name = getattr(message.from_user, "first_name", "Someone")
             target_name = getattr(target, "first_name", "Someone")
-            target_mention = await _mention(target)
+            target_mention = _mention(target)
             
             if command == "propose":
                 text = f"💍 <b>{proposer_name} proposes to {target_name}!</b>\n\nWill you accept {target_mention}?"
@@ -203,4 +204,4 @@ async def social_accept_reject(_, q):
         
         msg = "💍 <b>Proposal Accepted! You are now engaged.</b>" if cmd_type == "prop" else "💒 <b>Marriage Accepted! You are now married.</b>"
         await q.message.edit_text(msg, parse_mode=ParseMode.HTML)
-        await q.answer("Accepted!") hai 
+        await q.answer("Accepted!")
