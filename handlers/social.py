@@ -10,7 +10,7 @@ from utils.helpers import get_reply_target
 
 from modules.social.actions import action, get_gif_file_id, mention as _mention
 from modules.social.settings import DEFAULT_CAPTIONS
-from modules.social.relationship import set_status, get_partner, get_status
+from modules.social.relationship import get_partner, get_status, clear_status, set_status
 
 COMMANDS = [
     "hug", "kiss", "bite", "slap", "punch", "cuddle", "pat", "highfive",
@@ -73,6 +73,7 @@ async def _send_social_random_media(message, command, caption, reply_markup=None
 async def social(_, message):
     command = (message.command[0] if message.command else "").lower().lstrip("/!.#")
 
+    # 1. Crush & Couple logic
     if command == "crush":
         target = get_reply_target(message)
         if not target:
@@ -93,11 +94,8 @@ async def social(_, message):
         caption = _special_caption("couple", _mention(x), _mention(y))
         return await _send_social_random_media(message, "couple", caption)
 
-    try:
-        target = get_reply_target(message)
-    except Exception:
-        target = None
-
+    # 2. Get target
+    target = get_reply_target(message)
     if target is None and len(message.command or []) >= 2:
         username = str(message.command[1]).lstrip("@").strip()
         if username:
@@ -106,17 +104,15 @@ async def social(_, message):
             except Exception:
                 pass
 
-    # /marriage without target
+    # 3. Marriage status without target
     if target is None and command == "marriage":
         user_mention = _mention(message.from_user)
         partner_info = await get_partner(message.from_user.id)
         
         if partner_info:
-            partner_name = partner_info.get("partner_name") or f"User {partner_info['partner_id']}"
-            if str(partner_name).startswith("User "):
-                partner_display = partner_name
-            else:
-                partner_display = f'<a href="tg://user?id={partner_info["partner_id"]}">{partner_name}</a>'
+            partner_id = partner_info["partner_id"]
+            partner_name = partner_info.get("partner_name") or f"User {partner_id}"
+            partner_display = f'<a href="tg://user?id={partner_id}">{partner_name}</a>'
             status_icon = "💍" if partner_info["status"] == "engaged" else "💒"
         else:
             status_icon = "❤️"
@@ -130,6 +126,7 @@ async def social(_, message):
         )
         return await message.reply(status_text, parse_mode=ParseMode.HTML)
 
+    # 4. Validation
     if target is None:
         return await message.reply(f"❌ Reply to a user's message or use /{command} @username.")
     if getattr(target, "is_bot", False):
@@ -137,42 +134,34 @@ async def social(_, message):
     if message.from_user and target.id == message.from_user.id:
         return await message.reply("❌ You can't use this command on yourself.")
 
+    # 5. Check status for propose/marriage
+    status = await get_status(message.from_user.id, target.id)
+    if command == "propose" and status in ["engaged", "married"]:
+        return await message.reply("💍 Tum dono ka relationship already hai. ❤️")
+    if command == "marriage" and status != "engaged":
+        return await message.reply("❌ Pehle proposal accept hona chahiye. 💍")
+
+    # 6. Generate GIF + Caption
     try:
         text = await action(message, command, target)
     except Exception as e:
         print(f"[SOCIAL ACTION ERROR] {type(e).__name__}: {e}", flush=True)
         text = f"❤️ {getattr(message.from_user, 'first_name', 'Someone')} interacted with {getattr(target, 'first_name', 'someone')}!"
 
+    # 7. Add Accept/Reject Buttons if it's propose/marriage
     reply_markup = None
-    
     if command in ["propose", "marriage"]:
-        status = await get_status(message.from_user.id, target.id)
-        
-        if command == "propose" and status in ["engaged", "married"]:
-            return await message.reply("💍 Tum dono ka relationship already hai. ❤️")
-        if command == "marriage" and status != "engaged":
-            return await message.reply("❌ Pehle proposal accept hona chahiye. 💍")
+        action_type = "prop" if command == "propose" else "marr"
+        reply_markup = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton("💍 Accept", callback_data=f"soc:acc:{action_type}:{message.from_user.id}:{target.id}"),
+                InlineKeyboardButton("❌ Reject", callback_data=f"soc:rej:{action_type}:{message.from_user.id}:{target.id}")
+            ]
+        ])
 
-        if "already" not in text and "Pehle proposal" not in text:
-            proposer_name = getattr(message.from_user, "first_name", "Someone")
-            target_name = getattr(target, "first_name", "Someone")
-            target_mention = _mention(target)
-            
-            if command == "propose":
-                text = f"💍 <b>{proposer_name} proposes to {target_name}!</b>\n\nWill you accept {target_mention}?"
-                action_type = "prop"
-            else:
-                text = f"💒 <b>{proposer_name} wants to marry {target_name}!</b>\n\nWill you accept {target_mention}?"
-                action_type = "marr"
-
-            reply_markup = InlineKeyboardMarkup([
-                [
-                    InlineKeyboardButton("💍 Accept", callback_data=f"soc:acc:{action_type}:{message.from_user.id}:{target.id}"),
-                    InlineKeyboardButton("❌ Reject", callback_data=f"soc:rej:{action_type}:{message.from_user.id}:{target.id}")
-                ]
-            ])
-
+    # 8. Send with GIF and Buttons
     await _send_social_random_media(message, command, text, reply_markup=reply_markup)
+
 
 @app.on_callback_query(filters.regex(r"^soc:(acc|rej):"))
 async def social_accept_reject(_, q):
@@ -186,7 +175,11 @@ async def social_accept_reject(_, q):
         return await q.answer("❌ Only the targeted user can respond to this!", show_alert=True)
 
     if action_type == "rej":
-        await q.message.edit_text(f"💔 <b>{q.from_user.first_name} rejected the request.</b>", parse_mode=ParseMode.HTML)
+        await q.message.edit_caption(
+            caption=f"💔 <b>{q.from_user.first_name} rejected the request.</b>", 
+            parse_mode=ParseMode.HTML,
+            reply_markup=None
+        )
         return await q.answer("Rejected.")
 
     if action_type == "acc":
@@ -203,5 +196,11 @@ async def social_accept_reject(_, q):
         await set_status(proposer_id, target_id, status_val, proposer_name, target_name)
         
         msg = "💍 <b>Proposal Accepted! You are now engaged.</b>" if cmd_type == "prop" else "💒 <b>Marriage Accepted! You are now married.</b>"
-        await q.message.edit_text(msg, parse_mode=ParseMode.HTML)
+        
+        # Edit the GIF's caption and remove buttons
+        await q.message.edit_caption(
+            caption=msg, 
+            parse_mode=ParseMode.HTML,
+            reply_markup=None
+        )
         await q.answer("Accepted!")
