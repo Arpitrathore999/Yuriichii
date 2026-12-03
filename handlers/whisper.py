@@ -1,458 +1,300 @@
 
-# --------------------------------------------------------------------------------
-# Elara © 2026
-# handlers/whisper.py — One-Time Receiver Whisper System
-# Supports: @username AND user ID
-# Inline message editing after receiver reads the whisper
-# --------------------------------------------------------------------------------
-
 import re
-import secrets
 import html
-from typing import Dict
+import secrets
+import logging
+import asyncio
+
+from typing import Dict, Optional
 
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from pyrogram.types import (
-    InlineKeyboardButton,
-    InlineKeyboardMarkup,
     InlineQueryResultArticle,
     InputTextMessageContent,
+    InlineKeyboardMarkup,
+    InlineKeyboardButton,
 )
 
 from core.bot import app
 
 
-# ================================================================================
-# CONFIG
-# ================================================================================
+logger = logging.getLogger(__name__)
 
 BOT_USERNAME = "ItzElaraBot"
 
-
-# ================================================================================
-# WHISPER STORAGE
-# ================================================================================
-
-# token -> whisper data
-#
-# Whisper remains stored until:
-#   • Receiver reads it once
-#   • Bot restarts
-#
-# Sender: Unlimited reads
-# Receiver: One-time read
-
+# In-memory whisper storage
 _WHISPERS: Dict[str, dict] = {}
 
-
-# ================================================================================
-# REGEX
-# ================================================================================
-
-_USERNAME_RE = re.compile(
-    r"(?<!\w)@([A-Za-z0-9_]{5,32})(?!\w)"
-)
-
-_USER_ID_RE = re.compile(
-    r"(?<!\d)(\d{5,15})(?!\d)"
-)
+# Prevent two simultaneous reads of the same whisper
+_WHISPER_LOCK = asyncio.Lock()
 
 
-# ================================================================================
-# HELP KEYBOARD
-# ================================================================================
-
-def _help_keyboard():
-    return InlineKeyboardMarkup(
-        [
-            [
-                InlineKeyboardButton(
-                    "↗️ How to send a whisper?",
-                    callback_data="wpr:help",
-                )
-            ]
-        ]
-    )
-
-
-# ================================================================================
-# PARSER
-# ================================================================================
+# --------------------------------------------------
+# RECIPIENT PARSER
+# --------------------------------------------------
 
 def _find_recipient(query: str):
     """
-    Return (secret_text, recipient_token, recipient_type).
+    Supports:
+      Your secret message @username
+      Your secret message 123456789
 
-    recipient_type:
-        username
-        user_id
-        ""
+    The last matching username or numeric ID is used.
     """
 
-    # Priority 1: Username
-    matches = list(_USERNAME_RE.finditer(query))
+    matches = list(
+        re.finditer(
+            r"@([A-Za-z0-9_]{5,32})|(?<!\d)(\d{5,15})(?!\d)",
+            query
+        )
+    )
 
-    if matches:
-        last = matches[-1]
+    if not matches:
+        return None, None
 
-        recipient = last.group(1)
+    match = matches[-1]
 
-        secret = (
-            query[:last.start()] +
-            query[last.end():]
-        ).strip()
+    if match.group(1):
+        recipient_token = match.group(1)
+    else:
+        recipient_token = match.group(2)
 
-        return secret, recipient, "username"
+    secret_text = (
+        query[:match.start()] + query[match.end():]
+    ).strip()
 
-    # Priority 2: User ID
-    id_matches = list(_USER_ID_RE.finditer(query))
+    if not secret_text:
+        return recipient_token, None
 
-    if id_matches:
-        last = id_matches[-1]
-
-        recipient = last.group(1)
-
-        secret = (
-            query[:last.start()] +
-            query[last.end():]
-        ).strip()
-
-        return secret, recipient, "user_id"
-
-    return query.strip(), "", ""
+    return recipient_token, secret_text
 
 
-# ================================================================================
-# INLINE QUERY
-# ================================================================================
+# --------------------------------------------------
+# HELP ARTICLE
+# --------------------------------------------------
+
+def _help_article():
+    return InlineQueryResultArticle(
+        id="whisper_help",
+        title="↗️ How to send a whisper?",
+        description="Learn how to send a private one-time whisper.",
+        input_message_content=InputTextMessageContent(
+            "🤫 **How to send a whisper?**\n\n"
+            "1. Open any Telegram chat.\n"
+            "2. Type `@ItzElaraBot` followed by your secret message.\n"
+            "3. Add the receiver's @username or User ID.\n"
+            "4. Select the whisper result and send it.\n\n"
+            "🔐 Only the intended receiver can open it.\n"
+            "💌 The receiver can read it only once."
+        )
+    )
+
+
+# --------------------------------------------------
+# INLINE QUERY HANDLER
+# --------------------------------------------------
 
 @app.on_inline_query()
-async def whisper_inline(_, inline_query):
+async def whisper_inline(client, inline_query):
 
     query = (inline_query.query or "").strip()
 
-    results = []
+    results = [_help_article()]
 
-    # --------------------------------------------------------------------------
-    # INSTRUCTIONS
-    # --------------------------------------------------------------------------
-
-    instructions = InlineQueryResultArticle(
-        id=f"whisper-help-{inline_query.from_user.id}",
-
-        title="📖 Instructions",
-
-        description="How to send and read a Whisper",
-
-        input_message_content=InputTextMessageContent(
-            "<b>🤫 Whisper Instructions</b>\n\n"
-
-            "<b>📤 How to send:</b>\n\n"
-
-            "<b>1️⃣ By username:</b>\n"
-            f"<code>@{BOT_USERNAME} your message @username</code>\n\n"
-
-            "<b>2️⃣ By user ID:</b>\n"
-            f"<code>@{BOT_USERNAME} your message 123456789</code>\n\n"
-
-            "<b>👤 Sender:</b>\n"
-            "You can read your Whisper unlimited times "
-            "until the receiver opens it.\n\n"
-
-            "<b>🔐 Receiver:</b>\n"
-            "The receiver can read the Whisper only once.\n\n"
-
-            "<b>🗑️ After reading:</b>\n"
-            "The message updates automatically after reading.\n\n"
-
-            "<b>⚠️ Important:</b>\n"
-            "Only the sender and intended receiver can read "
-            "the Whisper content.",
-
-            parse_mode=ParseMode.HTML,
-        ),
-
-        reply_markup=_help_keyboard(),
-    )
-
-    results.append(instructions)
-
-    # --------------------------------------------------------------------------
-    # NO QUERY
-    # --------------------------------------------------------------------------
-
-    if not query:
-        await inline_query.answer(
-            results,
-            cache_time=0,
-            is_personal=True,
-        )
-        return
-
-    # --------------------------------------------------------------------------
-    # FIND RECIPIENT
-    # --------------------------------------------------------------------------
-
-    secret_text, recipient_token, recipient_type = (
-        _find_recipient(query)
-    )
+    recipient_token, secret_text = _find_recipient(query)
 
     if not recipient_token or not secret_text:
         await inline_query.answer(
             results,
             cache_time=0,
-            is_personal=True,
+            is_personal=True
         )
         return
 
-    # --------------------------------------------------------------------------
-    # RESOLVE USER
-    # --------------------------------------------------------------------------
-
-    recipient = None
-
+    # Resolve recipient
     try:
-        if recipient_type == "username":
+        if recipient_token.isdigit():
+            recipient = await app.get_users(int(recipient_token))
+        else:
             recipient = await app.get_users(recipient_token)
 
-        elif recipient_type == "user_id":
-            recipient = await app.get_users(
-                int(recipient_token)
-            )
-
-    except Exception as e:
-        print(
-            f"[Whisper lookup] {type(e).__name__}: {e}",
-            flush=True,
-        )
-
-    if not recipient:
+    except Exception:
         await inline_query.answer(
             results,
             cache_time=0,
-            is_personal=True,
+            is_personal=True
         )
         return
 
-    # Don't allow bots
     if recipient.is_bot:
         await inline_query.answer(
             results,
             cache_time=0,
-            is_personal=True,
+            is_personal=True
         )
         return
 
-    # Don't allow sender to whisper themselves
-    if recipient.id == inline_query.from_user.id:
-        await inline_query.answer(
-            results,
-            cache_time=0,
-            is_personal=True,
-        )
-        return
-
-    # --------------------------------------------------------------------------
-    # CREATE TOKEN
-    # --------------------------------------------------------------------------
-
+    # Generate unique whisper token
     token = secrets.token_urlsafe(18)
 
-    recipient_name = (
-        recipient.first_name
-        or recipient.username
-        or str(recipient.id)
+    recipient_name = html.escape(
+        recipient.first_name or "User"
     )
 
+    # Clickable recipient name
+    clickable_recipient = (
+        f'<a href="tg://user?id={recipient.id}">'
+        f'{recipient_name}</a>'
+    )
+
+    # Save whisper
     _WHISPERS[token] = {
         "sender_id": inline_query.from_user.id,
         "recipient_id": recipient.id,
-        "recipient_name": recipient_name,
+        "recipient_name": recipient.first_name or "User",
         "text": secret_text,
     }
 
-    # --------------------------------------------------------------------------
-    # RECIPIENT LABEL
-    # --------------------------------------------------------------------------
-
-    recipient_label = (
-        f"@{recipient.username}"
-        if recipient.username
-        else f"ID {recipient.id}"
+    # Initial message
+    whisper_message = (
+        f"🤫 ᴘꜱꜱᴛ... {clickable_recipient}, "
+        "ᴛʜɪꜱ ɪꜱ ᴊᴜꜱᴛ ꜰᴏʀ ʏᴏᴜ!\n"
+        "🔐 ᴋᴇᴇᴘ ɪᴛ ᴘʀɪᴠᴀᴛᴇ. 💌"
     )
 
-    # --------------------------------------------------------------------------
-    # WHISPER RESULT
-    # --------------------------------------------------------------------------
-
-    whisper_result = InlineQueryResultArticle(
-        id=token,
-
-        title=f"Whisper for {recipient_name} ({recipient_label})",
-
-        description=(
-            "🔐 Receiver: one-time read • "
-            "Sender: unlimited reads"
-        ),
-
-        input_message_content=InputTextMessageContent(
-            f"🔒 <b>Whisper for "
-            f"{html.escape(recipient_name)}.</b>\n"
-
-            "Only they can read the content.\n\n"
-
-            "<i>👁️ Receiver can read this only once.</i>",
-
-            parse_mode=ParseMode.HTML,
-        ),
-
-        reply_markup=InlineKeyboardMarkup(
+    keyboard = InlineKeyboardMarkup(
+        [
             [
-                [
-                    InlineKeyboardButton(
-                        "👁️ Read content",
-                        callback_data=f"wpr:{token}",
-                    )
-                ],
-                [
-                    InlineKeyboardButton(
-                        "↗️ How to send a whisper?",
-                        callback_data="wpr:help",
-                    )
-                ],
-            ]
-        ),
+                InlineKeyboardButton(
+                    "👁️ Read content",
+                    callback_data=f"wpr:read:{token}"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "↗️ How to send a whisper?",
+                    callback_data="wpr:help"
+                )
+            ],
+        ]
     )
 
-    results.append(whisper_result)
-
-    # --------------------------------------------------------------------------
-    # ANSWER
-    # --------------------------------------------------------------------------
+    results.append(
+        InlineQueryResultArticle(
+            id=token,
+            title=f"🤫 Whisper for {recipient.first_name or 'User'}",
+            description="Send a private one-time whisper.",
+            input_message_content=InputTextMessageContent(
+                whisper_message,
+                parse_mode=ParseMode.HTML
+            ),
+            reply_markup=keyboard
+        )
+    )
 
     await inline_query.answer(
         results,
         cache_time=0,
-        is_personal=True,
+        is_personal=True
     )
 
 
-# ================================================================================
-# CALLBACK HANDLER
-# ================================================================================
+# --------------------------------------------------
+# CALLBACK QUERY HANDLER
+# --------------------------------------------------
 
 @app.on_callback_query(filters.regex(r"^wpr:"))
-async def whisper_callback(_, callback_query):
+async def whisper_callback(client, callback_query):
 
     data = callback_query.data or ""
 
-    # --------------------------------------------------------------------------
-    # HELP
-    # --------------------------------------------------------------------------
-
+    # Help button
     if data == "wpr:help":
-
         await callback_query.answer(
-            "🤫 Whisper\n\n"
-            f"Send: @{BOT_USERNAME} your message @username\n"
-            "Or use a numeric Telegram user ID.\n\n"
-            "Sender: Unlimited reads.\n"
-            "Receiver: One-time read.",
-            show_alert=True,
+            "🤫 Use @ItzElaraBot in any chat.\n\n"
+            "Write your secret message and add the receiver's "
+            "@username or User ID.\n\n"
+            "💌 Select the whisper result and send it.",
+            show_alert=True
         )
-
         return
 
-    # --------------------------------------------------------------------------
-    # GET TOKEN
-    # --------------------------------------------------------------------------
-
-    token = data[4:]
-
-    whisper = _WHISPERS.get(token)
-
-    if not whisper:
-
-        await callback_query.answer(
-            "⌛ This whisper has already expired.",
-            show_alert=True,
-        )
-
+    # Read button
+    if not data.startswith("wpr:read:"):
         return
 
+    token = data.split(":", 2)[2]
     user_id = callback_query.from_user.id
 
-    # --------------------------------------------------------------------------
-    # SENDER — UNLIMITED READS
-    # --------------------------------------------------------------------------
+    # Protect one-time reading
+    async with _WHISPER_LOCK:
 
-    if user_id == whisper["sender_id"]:
+        whisper = _WHISPERS.get(token)
 
+        if not whisper:
+            await callback_query.answer(
+                "❌ This whisper has already been opened or expired.",
+                show_alert=True
+            )
+            return
+
+        # Sender can read until receiver opens it
+        if user_id == whisper["sender_id"]:
+            await callback_query.answer(
+                whisper["text"],
+                show_alert=True
+            )
+            return
+
+        # Only intended receiver can read
+        if user_id != whisper["recipient_id"]:
+            await callback_query.answer(
+                "🔒 This whisper is not meant for you!",
+                show_alert=True
+            )
+            return
+
+        # Deliver secret first
         await callback_query.answer(
             whisper["text"],
-            show_alert=True,
+            show_alert=True
         )
 
-        return
+        # Consume whisper after receiver reads it
+        _WHISPERS.pop(token, None)
 
-    # --------------------------------------------------------------------------
-    # WRONG USER
-    # --------------------------------------------------------------------------
+    # --------------------------------------------------
+    # UPDATE ORIGINAL INLINE MESSAGE
+    # --------------------------------------------------
 
-    if user_id != whisper["recipient_id"]:
+    reader = callback_query.from_user
 
-        await callback_query.answer(
-            "🔒 This whisper is private.\n"
-            "Only the sender and intended receiver "
-            "can read it.",
-            show_alert=True,
-        )
-
-        return
-
-    # --------------------------------------------------------------------------
-    # RECEIVER — ONE TIME ONLY
-    # --------------------------------------------------------------------------
-
-    # Remove token before showing the secret.
-    # This prevents the receiver from reading twice.
-
-    _WHISPERS.pop(token, None)
-
-    # Show secret to receiver
-
-    await callback_query.answer(
-        whisper["text"],
-        show_alert=True,
+    reader_name = html.escape(
+        reader.first_name or "Unknown"
     )
 
-    # --------------------------------------------------------------------------
-    # UPDATE ORIGINAL WHISPER MESSAGE
-    # --------------------------------------------------------------------------
-
-    reader_name = (
-        callback_query.from_user.first_name
-        or "Nobody"
-    )
-
-    safe_reader_name = html.escape(reader_name)
-
+    # Clickable reader name + letter emoji
     read_text = (
-        "✅ Tʜɪꜱ Wʜɪꜱᴘᴇʀ Hᴀꜱ Bᴇᴇɴ Rᴇᴀᴅ Bʏ "
-        f"<b>{safe_reader_name}</b>"
+        "✅ ᴡʜɪꜱᴘᴇʀ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴏᴘᴇɴᴇᴅ ʙʏ\n"
+        f'<a href="tg://user?id={reader.id}">'
+        f'{reader_name}</a> 💌'
     )
 
-    # Only How to send button remains
-
-    help_keyboard = _help_keyboard()
+    # Keep only the help button
+    help_keyboard = InlineKeyboardMarkup(
+        [
+            [
+                InlineKeyboardButton(
+                    "↗️ How to send a whisper?",
+                    callback_data="wpr:help"
+                )
+            ]
+        ]
+    )
 
     try:
-
-        # IMPORTANT:
-        # Inline messages use inline_message_id.
-        # They generally don't have callback_query.message.
-
+        # Inline messages use inline_message_id
         if callback_query.inline_message_id:
 
             await app.edit_inline_text(
@@ -460,29 +302,21 @@ async def whisper_callback(_, callback_query):
                 text=read_text,
                 parse_mode=ParseMode.HTML,
                 reply_markup=help_keyboard,
+                disable_web_page_preview=True
             )
 
-        # Normal bot message fallback
-
+        # Fallback for normal messages
         elif callback_query.message:
 
             await callback_query.message.edit_text(
-                read_text,
+                text=read_text,
                 parse_mode=ParseMode.HTML,
                 reply_markup=help_keyboard,
-            )
-
-        else:
-
-            print(
-                "[Whisper] No editable message reference found.",
-                flush=True,
+                disable_web_page_preview=True
             )
 
     except Exception as e:
-
-        print(
-            f"[Whisper Update Error] "
-            f"{type(e).__name__}: {e}",
-            flush=True,
+        logger.exception(
+            "Failed to update opened whisper message: %s",
+            e
         )
