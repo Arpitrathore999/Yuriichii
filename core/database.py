@@ -1,10 +1,10 @@
 """Economy database layer.
-
 All MongoDB-specific economy persistence lives here. Existing user fields are
 never overwritten when economy data is initialized.
 """
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from typing import Any
 
@@ -35,6 +35,21 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+async def setup_economy_indexes():
+    """Call this on bot startup to prevent DB bloat and speed up queries."""
+    if db is None:
+        return
+    try:
+        # 30 Days TTL for transactions = 2592000 seconds
+        await db["economy_transactions"].create_index("created_at", expireAfterSeconds=2592000)
+        # Indexes for fast leaderboard fetching
+        await db["users"].create_index("coins")
+        await db["users"].create_index("kills")
+        print("[ECONOMY DB] Indexes created/verified successfully", flush=True)
+    except Exception as e:
+        print(f"[ECONOMY DB ERROR] Failed to create indexes: {e}", flush=True)
+
+
 async def ensure_user(user: Any):
     """Create/backfill economy fields without overwriting existing values."""
     col = users_collection()
@@ -44,6 +59,7 @@ async def ensure_user(user: Any):
     uid = int(user.id)
     now = _now()
 
+    # 1. Base setup (Insert if not exists, update basic info if exists)
     await col.update_one(
         {"_id": uid},
         {
@@ -63,8 +79,7 @@ async def ensure_user(user: Any):
         upsert=True,
     )
 
-    # Pipeline keeps existing economy values intact while filling fields that
-    # were not present in older user documents.
+    # 2. Pipeline to fill missing economy values ONLY
     await col.update_one(
         {"_id": uid},
         [
@@ -82,7 +97,6 @@ async def ensure_user(user: Any):
                     "daily_last_claim": {"$ifNull": ["$daily_last_claim", None]},
                     "custom_emoji": {"$ifNull": ["$custom_emoji", "👤"]},
                     "created_at": {"$ifNull": ["$created_at", now]},
-                    "updated_at": now,
                 }
             }
         ],
@@ -103,6 +117,7 @@ async def add_coins(user_id: int, amount: int, *, session=None) -> bool:
     col = users_collection()
     if col is None:
         return False
+    
     result = await col.update_one(
         {"_id": int(user_id)},
         {"$inc": {"coins": int(amount)}, "$set": {"updated_at": _now()}},
@@ -117,6 +132,8 @@ async def remove_coins(user_id: int, amount: int, *, session=None) -> bool:
     col = users_collection()
     if col is None:
         return False
+    
+    # Atomic check to ensure they have enough coins before removing
     result = await col.update_one(
         {"_id": int(user_id), "coins": {"$gte": int(amount)}},
         {"$inc": {"coins": -int(amount)}, "$set": {"updated_at": _now()}},
@@ -126,48 +143,55 @@ async def remove_coins(user_id: int, amount: int, *, session=None) -> bool:
 
 
 async def add_xp(user_id: int, amount: int, *, session=None) -> dict:
+    """Safely add XP and calculate level ups using CAS (Compare-And-Swap)."""
     if amount <= 0:
         return {"ok": False, "levels": 0, "level": 1, "xp": 0, "required": 1000}
+    
     col = users_collection()
     if col is None:
         return {"ok": False, "levels": 0, "level": 1, "xp": 0, "required": 1000}
 
-    # XP is first increased atomically.
-    result = await col.update_one(
-        {"_id": int(user_id)},
-        {"$inc": {"xp": int(amount)}, "$set": {"updated_at": _now()}},
-        session=session,
-    )
-    if result.modified_count != 1:
-        return {"ok": False, "levels": 0, "level": 1, "xp": 0, "required": 1000}
+    # Retry loop for concurrency safety
+    for _ in range(5):
+        doc = await col.find_one({"_id": int(user_id)}, {"level": 1, "xp": 1}, session=session)
+        if not doc:
+            return {"ok": False, "levels": 0, "level": 1, "xp": 0, "required": 1000}
 
-    doc = await col.find_one({"_id": int(user_id)}, {"level": 1, "xp": 1}, session=session)
-    level = max(1, int(doc.get("level", 1)))
-    xp = max(0, int(doc.get("xp", 0)))
-    levels = 0
+        old_level = max(1, int(doc.get("level", 1)))
+        old_xp = max(0, int(doc.get("xp", 0)))
+        
+        new_xp = old_xp + int(amount)
+        new_level = old_level
+        levels_gained = 0
 
-    # Carry XP forward while enough remains for the next level.
-    while xp >= xp_needed(level):
-        xp -= xp_needed(level)
-        level += 1
-        levels += 1
+        while new_xp >= xp_needed(new_level):
+            new_xp -= xp_needed(new_level)
+            new_level += 1
+            levels_gained += 1
 
-    await col.update_one(
-        {"_id": int(user_id)},
-        {"$set": {"xp": xp, "level": level, "updated_at": _now()}},
-        session=session,
-    )
-    return {
-        "ok": True,
-        "levels": levels,
-        "level": level,
-        "xp": xp,
-        "required": xp_needed(level),
-    }
+        # Update only if no other process changed the XP/Level in the meantime
+        result = await col.update_one(
+            {"_id": int(user_id), "level": old_level, "xp": old_xp},
+            {"$set": {"xp": new_xp, "level": new_level, "updated_at": _now()}},
+            session=session,
+        )
+
+        if result.modified_count == 1:
+            return {
+                "ok": True,
+                "levels": levels_gained,
+                "level": new_level,
+                "xp": new_xp,
+                "required": xp_needed(new_level),
+            }
+        
+        # If we reach here, it means another request modified it. Loop and try again.
+        await asyncio.sleep(0.05)
+
+    return {"ok": False, "levels": 0, "level": 1, "xp": 0, "required": 1000}
 
 
 async def get_coin_rank(user_id: int) -> int | None:
-    """Global rank by liquid coins only."""
     col = users_collection()
     if col is None:
         return None
@@ -179,7 +203,6 @@ async def get_coin_rank(user_id: int) -> int | None:
 
 
 async def get_kill_rank(user_id: int) -> int | None:
-    """Global rank by kills only."""
     col = users_collection()
     if col is None:
         return None
