@@ -6,6 +6,7 @@ from html import escape
 
 from pyrogram import filters, StopPropagation, enums
 from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
+from pyrogram.errors import RPCError
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 from core.bot import app
@@ -40,12 +41,15 @@ OWNER_ID = int(getattr(__import__("config"), "OWNER_ID", 0) or 0)
 REVIVE_FEE = 500
 SET_EMOJI_FEE = 2000
 
+
 # ─── Helpers ──────────────────────────────────────────────────────────────────
 def _esc(v):
     return escape(str(v or ""))
 
+
 def _mention(user_id, name):
     return f'<a href="tg://user?id={int(user_id)}">{_esc(name or "User")}</a>'
+
 
 def _name(user):
     return (
@@ -54,15 +58,18 @@ def _name(user):
         or str(getattr(user, "id", "User"))
     )
 
+
 def _reply_target(message):
     reply = message.reply_to_message
     if reply and reply.from_user:
         return reply.from_user
     return None
 
+
 async def _ensure_from_message(message):
     if message.from_user:
         await ensure_user(message.from_user)
+
 
 async def _resolve_private_target(message, token):
     try:
@@ -72,22 +79,29 @@ async def _resolve_private_target(message, token):
     except Exception:
         return None
 
+
 async def _is_owner(message):
     return bool(message.from_user and int(message.from_user.id) == OWNER_ID)
 
+
 def _format_remaining(seconds: int) -> str:
+    """Format seconds → '23ʜ 45ᴍ 12ꜱ'."""
     if seconds <= 0:
         return "—"
     h = seconds // 3600
     m = (seconds % 3600) // 60
     s = seconds % 60
     parts = []
-    if h: parts.append(f"{h}ʜ")
-    if m: parts.append(f"{m}ᴍ")
-    if s or not parts: parts.append(f"{s}s")
+    if h:
+        parts.append(f"{h}ʜ")
+    if m:
+        parts.append(f"{m}ᴍ")
+    if s or not parts:
+        parts.append(f"{s}ꜱ")
     return " ".join(parts)
 
-# ─── Economy Close/Open per GC ───────────────────────────────────────────────
+
+# ─── Economy Close/Open per GC ────────────────────────────────────────────────
 async def _is_economy_enabled(chat_id):
     if db is None:
         return True
@@ -95,6 +109,7 @@ async def _is_economy_enabled(chat_id):
     if not doc:
         return True
     return bool(doc.get("enabled", True))
+
 
 async def _set_economy(chat_id, enabled):
     if db is None:
@@ -106,6 +121,7 @@ async def _set_economy(chat_id, enabled):
     )
     return True
 
+
 @app.on_message(filters.command("close", prefixes=PREFIXES) & filters.group)
 async def economy_close(_, message):
     if not message.from_user:
@@ -116,7 +132,7 @@ async def economy_close(_, message):
             if int(message.from_user.id) != OWNER_ID:
                 return await message.reply("❌ <b>ᴀᴅᴍɪɴ ᴏɴʟʏ.</b>")
     except Exception:
-        return await message.reply("❌ <b>ᴜɴᴀʙʟᴇ ᴛᴏ ᴠᴇʀɪꜰʏ ᴘᴇʀᴍɪꜱꜱɪᴏɴꜱ.</b>")
+        return await message.reply("❌ <b>ᴘᴇʀᴍɪꜱꜱɪᴏɴ ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
     ok = await _set_economy(message.chat.id, False)
     if not ok:
@@ -125,9 +141,10 @@ async def economy_close(_, message):
     await message.reply(
         "🔒 <b>ᴇᴄᴏɴᴏᴍʏ ᴄʟᴏꜱᴇᴅ</b>\n\n"
         "<i>ᴀʟʟ ᴇᴄᴏɴᴏᴍʏ ᴄᴏᴍᴍᴀɴᴅꜱ ᴀʀᴇ ɴᴏᴡ ᴅɪꜱᴀʙʟᴇᴅ ɪɴ ᴛʜɪꜱ ɢʀᴏᴜᴘ.</i>\n\n"
-        "🔓 <b>ᴛᴏ ʀᴇ-ᴏᴘᴇɴ :</b> <code>/open</code>",
+        "🔄 <b>ꜰᴏʀ ʀᴇᴏᴘᴇɴɪɴɢ :</b> <code>/open</code>",
         parse_mode=ParseMode.HTML,
     )
+
 
 @app.on_message(filters.command("open", prefixes=PREFIXES) & filters.group)
 async def economy_open(_, message):
@@ -139,7 +156,7 @@ async def economy_open(_, message):
             if int(message.from_user.id) != OWNER_ID:
                 return await message.reply("❌ <b>ᴀᴅᴍɪɴ ᴏɴʟʏ.</b>")
     except Exception:
-        return await message.reply("❌ <b>ᴜɴᴀʙʟᴇ ᴛᴏ ᴠᴇʀɪꜰʏ ᴘᴇʀᴍɪꜱꜱɪᴏɴꜱ.</b>")
+        return await message.reply("❌ <b>ᴘᴇʀᴍɪꜱꜱɪᴏɴ ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
     ok = await _set_economy(message.chat.id, True)
     if not ok:
@@ -151,12 +168,14 @@ async def economy_open(_, message):
         parse_mode=ParseMode.HTML,
     )
 
+
 # ─── Global Economy Guard ─────────────────────────────────────────────────────
 ECONOMY_COMMANDS = {
     "bal", "balance", "daily", "kill", "revive", "rob",
     "wallet", "give", "protect", "check", "setemoji",
-    "toprich", "topkillers"
+    "toprich", "topkillers",
 }
+
 
 @app.on_message(filters.group, group=-50)
 async def _economy_guard(_, message):
@@ -166,6 +185,7 @@ async def _economy_guard(_, message):
     if not text or text[0] not in PREFIXES:
         return
 
+    # ✅ FIX: Handle bare prefix (e.g. "/", "!", ".") without IndexError
     parts = text[1:].split()
     if not parts:
         return
@@ -182,12 +202,13 @@ async def _economy_guard(_, message):
             await message.reply(
                 "🔒 <b>ᴇᴄᴏɴᴏᴍʏ ᴄʟᴏꜱᴇᴅ</b>\n\n"
                 "<i>ᴀʟʟ ᴇᴄᴏɴᴏᴍʏ ᴄᴏᴍᴍᴀɴᴅꜱ ᴀʀᴇ ɴᴏᴡ ᴅɪꜱᴀʙʟᴇᴅ ɪɴ ᴛʜɪꜱ ɢʀᴏᴜᴘ.</i>\n\n"
-                "🔓 <b>ᴛᴏ ʀᴇ-ᴏᴘᴇɴ :</b> <code>/open</code>",
+                "🔄 <b>ꜰᴏʀ ʀᴇᴏᴘᴇɴɪɴɢ :</b> <code>/open</code>",
                 parse_mode=ParseMode.HTML,
             )
         except Exception:
             pass
         raise StopPropagation
+
 
 # ─── Profile ──────────────────────────────────────────────────────────────────
 async def _profile_text(user):
@@ -196,13 +217,6 @@ async def _profile_text(user):
     coin_rank = await get_coin_rank(user.id)
     kill_rank = await get_kill_rank(user.id)
 
-    inv_count = 0
-    if db is not None:
-        try:
-            inv_count = await db["economy_inventory"].count_documents({"user_id": user.id})
-        except Exception:
-            inv_count = 0
-
     level = int(doc.get("level", 1))
     xp = int(doc.get("xp", 0))
     required = level * 1000
@@ -210,6 +224,7 @@ async def _profile_text(user):
     status = str(doc.get("status", "alive"))
     status_icon = "🟢 ᴀʟɪᴠᴇ" if status == "alive" else "☠️ ᴅᴇᴀᴅ"
 
+    # ✅ Auto-revive hint
     revive_note = ""
     if status == "dead":
         dead_since = doc.get("dead_since")
@@ -230,15 +245,15 @@ async def _profile_text(user):
     return (
         f"{emoji} <b>{_esc(_name(user))}</b>\n\n"
         f"<blockquote>"
-        f"💸 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
-        f"🏆 <b>ᴄᴏɪɴ ʀᴀɴᴋ</b> — <code>#{coin_rank or '—'}</code>\n"
-        f"🎒 <b>ɪɴᴠᴇɴᴛᴏʀʏ</b> — <code>{inv_count}</code> ɪᴛᴇᴍꜱ\n"
-        f"🔫 <b>ꜱᴛᴀᴛᴜꜱ</b> — {status_icon}{revive_note}\n"
+        f"💰 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+        f"🏆 <b>ɢʟᴏʙᴀʟ ʀᴀɴᴋ</b> — <code>#{coin_rank or '—'}</code>\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — {status_icon}{revive_note}\n"
         f"⚔️ <b>ᴋɪʟʟꜱ</b> — <code>{int(doc.get('kills', 0))}</code> (#{kill_rank or '—'})\n"
         f"💠 <b>ʟᴇᴠᴇʟ</b> — <code>{level}</code> • <code>{xp}/{required}</code> xᴘ"
         f"</blockquote>\n"
         f"<blockquote><i>ᴜꜱᴇ <code>/setemoji</code> ᴛᴏ ᴄᴜꜱᴛᴏᴍɪᴢᴇ ʏᴏᴜʀ ᴇᴍᴏᴊɪ.</i></blockquote>"
     )
+
 
 # ─── Balance ──────────────────────────────────────────────────────────────────
 @app.on_message(filters.command(["bal", "balance"], prefixes=PREFIXES))
@@ -268,8 +283,10 @@ async def economy_balance(_, message):
             parse_mode=ParseMode.HTML,
         )
 
+    # ✅ ensure_user (naya ho toh 300 se start)
     await ensure_user(target)
 
+    # ✅ Agar coins < 300, turant 300 kar do (sirf /bal pe instant)
     if db is not None:
         try:
             col = db["users"]
@@ -286,6 +303,7 @@ async def economy_balance(_, message):
 
     await message.reply(await _profile_text(target), parse_mode=ParseMode.HTML)
 
+
 # ─── Daily ────────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("daily", prefixes=PREFIXES))
 async def economy_daily(_, message):
@@ -296,18 +314,19 @@ async def economy_daily(_, message):
     if not result["ok"]:
         if result["reason"] == "already_claimed":
             return await message.reply(
-                "🎁 <b>ᴀʟʀᴇᴀᴅʏ ᴄʟᴀɪᴍᴇᴅ ᴛᴏᴅᴀʏ.</b>\n<i>ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴛᴏᴍᴏʀʀᴏᴡ.</i>",
+                "🎁 <b>ᴀʟʀᴇᴀᴅʏ ᴄʟᴀɪᴍᴇᴅ ᴛᴏᴅᴀʏ.</b>\n<i>ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴀꜰᴛᴇʀ ᴍɪᴅɴɪɢʜᴛ.</i>",
                 parse_mode=ParseMode.HTML,
             )
         return await message.reply("❌ <b>ᴇᴄᴏɴᴏᴍʏ ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
     await message.reply(
         "🎁 <b>ᴅᴀɪʟʏ ʀᴇᴡᴀʀᴅ ᴄʟᴀɪᴍᴇᴅ</b>\n\n"
         f"<blockquote>"
-        f"💸 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['reward']}</code> $\n"
+        f"💰 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['reward']}</code> $\n"
         f"💳 <b>ʙᴀʟᴀɴᴄᴇ</b> — <code>{result['balance']}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Kill ─────────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("kill", prefixes=PREFIXES))
@@ -315,8 +334,9 @@ async def economy_kill(_, message):
     await _ensure_from_message(message)
     target = _reply_target(message)
     if not target:
-        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴋɪʟʟ.</b>")
+        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ /kill.</b>")
 
+    # ✅ Ensure target exists in DB (naya ho toh 300 se)
     await ensure_user(target)
 
     result = await kill_user(message.from_user.id, target.id)
@@ -330,16 +350,16 @@ async def economy_kill(_, message):
 
     if reason == "protected":
         return await message.reply(
-            "🛡️ <b>ᴛᴀʀɢᴇᴛ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
-            "🔍 <b>ᴛᴏ ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
+            "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
+            "🔒 <b>ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
             parse_mode=ParseMode.HTML,
         )
 
     if not result["ok"]:
         return await message.reply({
-            "self": "❌ ʏᴏᴜ ᴄᴀɴ'ᴛ ᴋɪʟʟ ʏᴏᴜʀꜱᴇʟꜰ.",
-            "dead": "☠️ ᴛᴀʀɢᴇᴛ ɪꜱ ᴀʟʀᴇᴀᴅʏ ᴅᴇᴀᴅ.",
-            "killer_dead": "☠️ ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴ'ᴛ ᴋɪʟʟ.",
+            "self": "❌ ᴋɪʟʟ ʏᴏᴜʀꜱᴇʟꜰ ɴᴀʜɪ ᴋᴀʀ ꜱᴀᴋᴛᴇ.",
+            "dead": "☠️ ᴛʜᴀᴛ ᴜꜱᴇʀ ɪꜱ ᴀʟʀᴇᴀᴅʏ ᴅᴇᴀᴅ.",
+            "killer_dead": "☠️ ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ᴋɪʟʟ.",
             "killer_unavailable": "❌ ʏᴏᴜʀ ᴋɪʟʟ ꜰᴀɪʟᴇᴅ.",
             "not_available": "❌ ᴛᴀʀɢᴇᴛ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
             "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
@@ -349,15 +369,16 @@ async def economy_kill(_, message):
     level_note = f"\n💠 <b>ʟᴇᴠᴇʟ ᴜᴘ</b> — <code>{level_info['level']}</code>" if level_info.get("levels") else ""
 
     await message.reply(
-        "⚔️ <b>ᴋɪʟʟ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ</b>\n\n"
+        "⚔️ <b>ᴋɪʟʟ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
         f"<blockquote>"
         f"💀 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['coins']}</code> $\n"
+        f"💰 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['coins']}</code> $\n"
         f"✨ <b>xᴘ</b> — <code>+{result['xp']}</code>{level_note}"
         f"</blockquote>\n\n"
         f"<i>⏳ ᴛᴀʀɢᴇᴛ ᴡɪʟʟ ᴀᴜᴛᴏ-ʀᴇᴠɪᴠᴇ ɪɴ {AUTO_REVIVE_HOURS}ʜ</i>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Revive ───────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("revive", prefixes=PREFIXES))
@@ -388,14 +409,14 @@ async def economy_revive(_, message):
     if not is_self:
         if str(reviver.get("status", "alive")).lower() != "alive":
             return await message.reply(
-                "⚠️ <b>ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴ'ᴛ ʀᴇᴠɪᴠᴇ ᴏᴛʜᴇʀꜱ.</b>\n"
-                "<i>ᴘʟᴇᴀꜱᴇ ᴀꜱᴋ ꜱᴏᴍᴇᴏɴᴇ ᴛᴏ ʀᴇᴠɪᴠᴇ ʏᴏᴜ <code>/revive</code> ᴍᴇ.</i>",
+                "☠️ <b>ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ʀᴇᴠɪᴠᴇ ᴏᴛʜᴇʀꜱ.</b>\n"
+                "<i>ᴘᴇʜʟᴇ ᴋʜᴜᴅ ᴋᴏ ʀᴇᴠɪᴠᴇ ᴋᴀʀᴏ <code>/revive</code> ꜱᴇ.</i>",
                 parse_mode=ParseMode.HTML,
             )
 
     if int(reviver.get("coins", 0)) < REVIVE_FEE:
         return await message.reply(
-            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ.</b>\n"
+            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴇᴅᴏʟʟᴇʀꜱ.</b>\n"
             f"<i>ʀᴇᴠɪᴠᴇ ꜰᴇᴇ — <code>{REVIVE_FEE}</code> $</i>",
             parse_mode=ParseMode.HTML,
         )
@@ -413,7 +434,7 @@ async def economy_revive(_, message):
 
     await users_col.update_one(
         {"_id": target.id},
-        {"$set": {"status": "alive", "dead_since": None}},
+        {"$set": {"status": "alive", "dead_since": None}},   # ✅ reset dead_since
     )
 
     await users_col.update_one(
@@ -424,15 +445,16 @@ async def economy_revive(_, message):
 
     new_balance = int(reviver.get("coins", 0)) - REVIVE_FEE
     await message.reply(
-        "✨ <b>ʀᴇᴠɪᴠᴇ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ</b>\n\n"
+        "✨ <b>ʀᴇᴠɪᴠᴇ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
-        f"🔫 <b>ꜱᴛᴀᴛᴜꜱ</b> — 🟢 ᴀʟɪᴠᴇ\n"
-        f"💸 <b>ꜰᴇᴇ</b> — <code>-{REVIVE_FEE}</code> $\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — 🟢 ᴀʟɪᴠᴇ\n"
+        f"💰 <b>ꜰᴇᴇ</b> — <code>-{REVIVE_FEE}</code> $\n"
         f"💳 <b>ʏᴏᴜʀ ʙᴀʟᴀɴᴄᴇ</b> — <code>{new_balance}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Rob ──────────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("rob", prefixes=PREFIXES))
@@ -441,10 +463,11 @@ async def economy_rob(_, message):
     target = _reply_target(message)
     if not target:
         return await message.reply(
-            "❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ʀᴏʙ.</b>",
+            "❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ /rob.</b>",
             parse_mode=ParseMode.HTML,
         )
 
+    # ✅ Amount mandatory
     if len(message.command or []) != 2:
         return await message.reply(
             "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/rob &lt;amount&gt;</code>",
@@ -465,6 +488,7 @@ async def economy_rob(_, message):
             parse_mode=ParseMode.HTML,
         )
 
+    # ✅ Ensure target exists in DB
     await ensure_user(target)
 
     result = await rob_user(message.from_user.id, target.id, amount)
@@ -478,8 +502,8 @@ async def economy_rob(_, message):
 
     if reason == "protected":
         return await message.reply(
-            "🛡️ <b>ᴛᴀʀɢᴇᴛ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
-            "🔍 <b>ᴛᴏ ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
+            "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
+            "🔒 <b>ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
             parse_mode=ParseMode.HTML,
         )
 
@@ -494,7 +518,7 @@ async def economy_rob(_, message):
             f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ!</b>\n\n"
             f"<blockquote>"
             f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
-            f"💸 <b>ʜᴀꜱ</b> — <code>{result.get('available', 0)}</code> $\n"
+            f"💰 <b>ʜᴀꜱ</b> — <code>{result.get('available', 0)}</code> $\n"
             f"🎯 <b>ʏᴏᴜ ᴛʀɪᴇᴅ</b> — <code>{amount}</code> $"
             f"</blockquote>",
             parse_mode=ParseMode.HTML,
@@ -509,16 +533,18 @@ async def economy_rob(_, message):
             "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
         }.get(reason, "❌ <b>ʀᴏʙ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
 
+    # ✅ Success
     await message.reply(
-        "💸 <b>ʀᴏʙ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟ</b>\n\n"
+        "💸 <b>ʀᴏʙ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ꜱᴛᴏʟᴇɴ</b> — <code>{result.get('gross', amount)}</code> $\n"
+        f"💰 <b>ꜱᴛᴏʟᴇɴ</b> — <code>{result.get('gross', amount)}</code> $\n"
         f"🧾 <b>ᴛᴀx (10%)</b> — <code>{result.get('tax', 0)}</code> $\n"
         f"📥 <b>ʀᴇᴄᴇɪᴠᴇᴅ</b> — <code>{result['amount']}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Wallet ───────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("wallet", prefixes=PREFIXES))
@@ -529,9 +555,9 @@ async def economy_wallet(_, message):
         total = int(doc.get("coins", 0)) + int(doc.get("wallet", 0))
         maximum = int(total * 0.30)
         return await message.reply(
-            "🏰 <b>ᴡᴀʟʟᴇᴛ</b>\n\n"
+            "🏦 <b>ᴡᴀʟʟᴇᴛ</b>\n\n"
             f"<blockquote>"
-            f"💸 <b>ʟɪQᴜɪᴅ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+            f"💰 <b>ʟɪQᴜɪᴅ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
             f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{int(doc.get('wallet', 0))}</code> $\n"
             f"📦 <b>ᴍᴀx ᴄᴀᴘᴀᴄɪᴛʏ</b> — <code>{maximum}</code> $"
             f"</blockquote>",
@@ -543,7 +569,7 @@ async def economy_wallet(_, message):
     except ValueError:
         return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/wallet +300</code> ᴏʀ <code>/wallet -300</code>", parse_mode=ParseMode.HTML)
     if amount == 0:
-        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴄᴀɴ'ᴛ ʙᴇ ᴢᴇʀᴏ.</b>")
+        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴢᴇʀᴏ ɴᴀʜɪ.</b>")
     result = (
         await deposit_wallet(message.from_user.id, amount)
         if amount > 0
@@ -556,13 +582,14 @@ async def economy_wallet(_, message):
             return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ.</b>")
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴡᴀʟʟᴇᴛ ᴏᴘᴇʀᴀᴛɪᴏɴ.</b>")
     await message.reply(
-        "🏰 <b>ᴡᴀʟʟᴇᴛ ᴜᴘᴅᴀᴛᴇᴅ</b>\n\n"
+        "🏦 <b>ᴡᴀʟʟᴇᴛ ᴜᴘᴅᴀᴛᴇᴅ</b>\n\n"
         f"<blockquote>"
-        f"💸 <b>ʟɪQᴜɪᴅ</b> — <code>{result['coins']}</code> $\n"
+        f"💰 <b>ʟɪQᴜɪᴅ</b> — <code>{result['coins']}</code> $\n"
         f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{result['wallet']}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Give ─────────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("give", prefixes=PREFIXES))
@@ -585,26 +612,28 @@ async def economy_give(_, message):
     except ValueError:
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
 
+    # ✅ Ensure recipient exists
     await ensure_user(target)
 
     result = await transfer(message.from_user.id, target.id, amount)
     if not result["ok"]:
         return await message.reply({
-            "self": "❌ ʏᴏᴜ ᴡᴏɴ'ᴛ ᴛʀᴀɴꜱꜰᴇʀ ᴛᴏ ʏᴏᴜʀꜱᴇʟꜰ.",
-            "invalid_amount": "❌ ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.",
+            "self": "❌ ᴋʜᴜᴅ ᴋᴏ ɴᴀʜɪ ᴅᴇ ꜱᴀᴋᴛᴇ.",
+            "invalid_amount": "❌ ᴀᴍᴏᴜɴᴛ 0 ꜱᴇ ʙᴀᴅᴀ.",
             "insufficient": "❌ ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʟɪQᴜɪᴅ.",
-            "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
-        }.get(result.get("reason"), "❌ <b>ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
+            "transaction_unavailable": "❌ ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.",
+        }.get(result.get("reason"), "❌ <b>ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
     await message.reply(
         "💸 <b>ᴛʀᴀɴꜱꜰᴇʀ ᴄᴏᴍᴘʟᴇᴛᴇ</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴛᴏ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ꜱᴇɴᴛ</b> — <code>{result['gross']}</code> $\n"
+        f"💰 <b>ꜱᴇɴᴛ</b> — <code>{result['gross']}</code> $\n"
         f"🧾 <b>ᴛᴀx</b> — <code>{result['tax']}</code> $\n"
         f"📥 <b>ʀᴇᴄᴇɪᴠᴇᴅ</b> — <code>{result['net']}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 # ─── Protect ──────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("protect", prefixes=PREFIXES))
@@ -617,14 +646,14 @@ async def economy_protect(_, message):
         if result["reason"] == "already_protected":
             return await message.reply("🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴀᴄᴛɪᴠᴇ.</b>")
         if result["reason"] == "insufficient":
-            return await message.reply("❌ <b>ɴᴇᴇᴅ 500 $.</b>")
+            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
         return await message.reply("❌ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.</b>")
 
     until = result["until"].astimezone(timezone.utc).strftime("%d %b %Y, %I:%M %p")
     dm_text = (
         "🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴀᴛᴇᴅ</b>\n\n"
         f"<blockquote>"
-        f"💸 <b>ᴄᴏꜱᴛ</b> — <code>500</code> $\n"
+        f"💰 <b>ᴄᴏꜱᴛ</b> — <code>500</code> $\n"
         f"⏳ <b>ᴇxᴘɪʀᴇꜱ</b> — <code>{until}</code>\n"
         f"🔒 <b>ᴘʀᴏᴛᴇᴄᴛᴇᴅ ꜰʀᴏᴍ</b> — /rob & /kill"
         f"</blockquote>"
@@ -635,6 +664,7 @@ async def economy_protect(_, message):
     except Exception:
         dm_note = "ᴅᴍ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ."
     await message.reply(f"🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴀᴛᴇᴅ.</b>\n<i>{dm_note}</i>", parse_mode=ParseMode.HTML)
+
 
 # ─── Check ────────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("check", prefixes=PREFIXES))
@@ -648,20 +678,21 @@ async def economy_check(_, message):
     else:
         target = _reply_target(message)
         if len(message.command or []) > 1:
-            return await message.reply("❌ <b>ᴜꜱᴇ ʀᴇᴘʟʏ ᴏɴʟʏ.</b>")
+            return await message.reply("❌ <b>ɪɴ ɢʀᴏᴜᴘꜱ ʀᴇᴘʟʏ ᴏɴʟʏ.</b>")
     if not target:
         return await message.reply("❌ <b>ᴛᴀʀɢᴇᴛ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>")
     if target.is_bot:
-        return await message.reply("🤖 <b>ʙᴏᴛꜱ ᴄᴀɴ'ᴛ ʙᴇ ᴄʜᴇᴄᴋᴇᴅ.</b>")
+        return await message.reply("🤖 <b>ʙᴏᴛꜱ ᴄᴀɴɴᴏᴛ ʙᴇ ᴄʜᴇᴄᴋᴇᴅ.</b>")
     if target.id == message.from_user.id:
-        return await message.reply("❌ ʏᴏᴜ ᴄᴀɴ'ᴛ ᴄʜᴇᴄᴋ ʏᴏᴜʀꜱᴇʟꜰ.")
+        return await message.reply("❌ <b>ᴋʜᴜᴅ ᴋᴏ ᴄʜᴇᴄᴋ ɴᴀʜɪ.</b>")
 
+    # ✅ Ensure target exists
     await ensure_user(target)
 
     result = await check_user(message.from_user.id, target.id)
     if not result["ok"]:
         if result["reason"] == "insufficient":
-            return await message.reply("❌ <b>ɴᴇᴇᴅ 500 $.</b>")
+            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
         return await message.reply("❌ <b>ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
     doc = result["target"]
@@ -677,11 +708,11 @@ async def economy_check(_, message):
         f"🔎 <b>ᴄʜᴇᴄᴋ — {_esc(_name(target))}</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+        f"💰 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
         f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{int(doc.get('wallet', 0))}</code> $\n"
         f"💠 <b>ʟᴇᴠᴇʟ</b> — <code>{int(doc.get('level', 1))}</code>\n"
         f"⚔️ <b>ᴋɪʟʟꜱ</b> — <code>{int(doc.get('kills', 0))}</code>\n"
-        f"🔫 <b>ꜱᴛᴀᴛᴜꜱ</b> — {_esc(doc.get('status', 'alive')).upper()}\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — {_esc(doc.get('status', 'alive')).upper()}\n"
         f"🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ</b> — {protected}"
         f"{protection_line}"
         f"</blockquote>"
@@ -690,16 +721,17 @@ async def economy_check(_, message):
         await app.send_message(message.from_user.id, details, parse_mode=ParseMode.HTML)
         if message.chat.type != ChatType.PRIVATE:
             return await message.reply(
-                "🔎 <b>ᴄʜᴇᴄᴋ ꜱᴇɴᴛ ɪɴ ᴅᴍ.</b>\n\n"
-                f"<blockquote>💸 <b>ᴄʜᴀʀɢᴇᴅ</b> — <code>500</code> $</blockquote>",
+                "🔎 <b>ᴄʜᴇᴄᴋ ᴅᴇᴛᴀɪʟꜱ ꜱᴇɴᴛ ɪɴ ᴅᴍ.</b>\n\n"
+                f"<blockquote>💰 <b>ᴄʜᴀʀɢᴇᴅ</b> — <code>500</code> $</blockquote>",
                 parse_mode=ParseMode.HTML,
             )
     except Exception:
         return await message.reply(
-            "❌ <b>ᴅᴍ ʙʟᴏᴄᴋᴇᴅ.</b>\n"
-            "<i>ᴜɴʙʟᴏᴄᴋ ᴛʜᴇ ʙᴏᴛ ᴛᴏ ʀᴇᴄᴇɪᴠᴇ ᴅᴍ.</i>",
+            "❌ <b>ᴅᴍ ɴᴀʜɪ ʙʜᴇᴊ ꜱᴀᴋᴀ.</b>\n"
+            "<i>ᴘʟᴇᴀꜱᴇ ꜱᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ ɪɴ ᴅᴍ ꜰɪʀꜱᴛ.</i>",
             parse_mode=ParseMode.HTML,
         )
+
 
 # ─── Set Custom Emoji ─────────────────────────────────────────────────────────
 @app.on_message(filters.command(["setemoji", "set_emoji"], prefixes=PREFIXES))
@@ -721,7 +753,7 @@ async def economy_setemoji(_, message):
 
     if int(user.get("coins", 0)) < SET_EMOJI_FEE:
         return await message.reply(
-            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ.</b>\n"
+            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴇᴅᴏʟʟᴇʀꜱ.</b>\n"
             f"<i>ꜰᴇᴇ — <code>{SET_EMOJI_FEE}</code> $</i>\n"
             f"<i>ʏᴏᴜʀ ʙᴀʟᴀɴᴄᴇ — <code>{int(user.get('coins', 0))}</code> $</i>",
             parse_mode=ParseMode.HTML,
@@ -749,26 +781,55 @@ async def economy_setemoji(_, message):
         f"{emoji} <b>ᴄᴜꜱᴛᴏᴍ ᴇᴍᴏᴊɪ ꜱᴇᴛ</b>\n\n"
         f"<blockquote>"
         f"✨ <b>ᴇᴍᴏᴊɪ</b> — {emoji}\n"
-        f"💸 <b>ꜰᴇᴇ</b> — <code>{SET_EMOJI_FEE}</code> $\n"
+        f"💰 <b>ꜰᴇᴇ</b> — <code>{SET_EMOJI_FEE}</code> $\n"
         f"💳 <b>ɴᴇᴡ ʙᴀʟᴀɴᴄᴇ</b> — <code>{new_balance}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
 
-# ─── Top Rich (With Group/Global Switch) ──────────────────────────────────────
+
+# ─── Top Rich: Global / Group ──────────────────────────────────────────────────
+def _format_toprich(rows, mode_title):
+    if not rows:
+        return f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\\n\\n❌ ɴᴏ ᴅᴀᴛᴀ ꜰᴏᴜɴᴅ."
+
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    lines = [f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\\n"]
+
+    for i, doc in enumerate(rows, 1):
+        rank = medals.get(i, f"{i}.")
+        name = doc.get("first_name") or doc.get("username") or "Unknown"
+        name = _esc(name)
+        coins = int(doc.get("coins", 0))
+        wallet = int(doc.get("wallet", 0))
+        # Global top_rich() may return a pre-calculated wealth field.
+        wealth = int(doc.get("wealth", coins + wallet))
+        emoji = _esc(doc.get("custom_emoji") or "👤")
+        lines.append(f"{rank} {emoji} <b>{name}</b> — <code>{wealth:,}</code> 💰")
+
+    return "\\n".join(lines)
+
+
 async def _fetch_group_toprich(chat_id, limit=10):
+    """Fetch group members and rank their stored wealth."""
     try:
+        if db is None:
+            return []
+
         user_ids = []
-        async for member in app.get_chat_members(chat_id, limit=200):
+        async for member in app.get_chat_members(chat_id, limit=500):
             if member.user and not member.user.is_bot:
                 user_ids.append(member.user.id)
+
         if not user_ids:
             return []
 
         pipeline = [
             {"$match": {"_id": {"$in": user_ids}}},
             {"$project": {
-                "_id": 1, "username": 1, "first_name": 1,
+                "_id": 1,
+                "username": 1,
+                "first_name": 1,
                 "coins": {"$ifNull": ["$coins", 0]},
                 "wallet": {"$ifNull": ["$wallet", 0]},
                 "custom_emoji": {"$ifNull": ["$custom_emoji", "👤"]},
@@ -779,60 +840,69 @@ async def _fetch_group_toprich(chat_id, limit=10):
         ]
         return await db["users"].aggregate(pipeline).to_list(length=limit)
     except Exception as e:
-        print(f"[TOPRICH GROUP ERROR] {e}", flush=True)
+        print(f"[TOPRICH GROUP ERROR] {type(e).__name__}: {e}", flush=True)
         return []
 
-def _format_toprich_text(rows, title):
-    if not rows:
-        return f"🏆 <b>ᴛᴏᴘ ʀɪᴄʜ — {title}</b>\n\n❌ ɴᴏ ᴅᴀᴛᴀ ꜰᴏᴜɴᴅ."
-    
-    lines = [f"🏆 <b>ᴛᴏᴘ ʀɪᴄʜ — {title}</b>\n"]
-    for i, row in enumerate(rows, 1):
-        name = row.get("first_name") or row.get("username") or str(row["_id"])
-        emoji = row.get("custom_emoji") or "👤"
-        wealth = int(row.get("wealth", 0))
-        lines.append(f"{i}. {emoji} <b>{_esc(name)}</b> — <code>{wealth}</code> $")
-    lines.append("\n<blockquote><i>ᴜꜱᴇ <code>/setemoji</code> ᴛᴏ ᴄᴜꜱᴛᴏᴍɪᴢᴇ ʏᴏᴜʀ ᴇᴍᴏᴊɪ.</i></blockquote>")
-    return "\n".join(lines)
 
 @app.on_message(filters.command("toprich", prefixes=PREFIXES))
 async def economy_toprich(_, message):
     await _ensure_from_message(message)
-    
-    # Default view is Global
     rows = await top_rich(10)
-    text = _format_toprich_text(rows, "ɢʟᴏʙᴀʟ 🌍")
-    
+    text = _format_toprich(rows, "ɢʟᴏʙᴀʟ 🌍")
+
     markup = InlineKeyboardMarkup([
-        [InlineKeyboardButton("👥 Switch to Group", callback_data=f"tr:group:{message.chat.id}", style=enums.ButtonStyle.PRIMARY)]
+        [InlineKeyboardButton(
+            "🔄 Switch to Group",
+            callback_data=f"tr:group:{message.chat.id}",
+            style=enums.ButtonStyle.PRIMARY,
+        )]
     ])
-    
     await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
 
 @app.on_callback_query(filters.regex(r"^tr:"))
 async def cb_toprich_switch(_, q):
-    parts = q.data.split(":")
-    mode = parts[1]
-    chat_id = int(parts[2])
-    
-    if mode == "global":
-        rows = await top_rich(10)
-        text = _format_toprich_text(rows, "ɢʟᴏʙᴀʟ 🌍")
-        markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("👥 Switch to Group", callback_data=f"tr:group:{chat_id}", style=enums.ButtonStyle.PRIMARY)]
-        ])
-    else:
-        rows = await _fetch_group_toprich(chat_id, 10)
-        text = _format_toprich_text(rows, "ɢʀᴏᴜᴘ 👥")
-        markup = InlineKeyboardMarkup([
-            [InlineKeyboardButton("🌍 Switch to Global", callback_data=f"tr:global:{chat_id}", style=enums.ButtonStyle.PRIMARY)]
-        ])
-        
     try:
-        await q.message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
-    except Exception:
-        pass
-    await q.answer()
+        parts = q.data.split(":")
+        if len(parts) != 3:
+            return await q.answer("Invalid button.", show_alert=True)
+
+        mode = parts[1]
+        chat_id = int(parts[2])
+
+        if mode == "global":
+            rows = await top_rich(10)
+            text = _format_toprich(rows, "ɢʟᴏʙᴀʟ 🌍")
+            button = InlineKeyboardButton(
+                "🔄 Switch to Group",
+                callback_data=f"tr:group:{chat_id}",
+                style=enums.ButtonStyle.PRIMARY,
+            )
+        elif mode == "group":
+            rows = await _fetch_group_toprich(chat_id, 10)
+            text = _format_toprich(rows, "ɢʀᴏᴜᴘ 👥")
+            button = InlineKeyboardButton(
+                "🔄 Switch to Global",
+                callback_data=f"tr:global:{chat_id}",
+                style=enums.ButtonStyle.PRIMARY,
+            )
+        else:
+            return await q.answer("Invalid mode.", show_alert=True)
+
+        markup = InlineKeyboardMarkup([[button]])
+        await q.message.edit_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        await q.answer()
+    except Exception as e:
+        print(f"[TOPRICH CALLBACK ERROR] {type(e).__name__}: {e}", flush=True)
+        try:
+            await q.answer("Unable to switch leaderboard.", show_alert=True)
+        except Exception:
+            pass
+
 
 # ─── Top Killers ──────────────────────────────────────────────────────────────
 @app.on_message(filters.command("topkillers", prefixes=PREFIXES))
@@ -841,14 +911,15 @@ async def economy_topkillers(_, message):
     rows = await top_killers(10)
     if not rows:
         return await message.reply("❌ <b>ɴᴏ ᴇᴄᴏɴᴏᴍʏ ᴜꜱᴇʀꜱ.</b>")
-    lines = ["⚔️ <b>ᴛᴏᴘ 10 ᴋɪʟʟᴇʀꜱ</b>\n"]
+    lines = ["⚔️ <b>ɢʟᴏʙᴀʟ ᴛᴏᴘ 10 ᴋɪʟʟᴇʀꜱ</b>\n"]
     for i, row in enumerate(rows, 1):
         name = row.get("first_name") or row.get("username") or str(row["_id"])
         emoji = row.get("custom_emoji") or "👤"
         kills = int(row.get("kills", 0))
         lines.append(f"{i}. {emoji} <b>{_esc(name)}</b> — <code>{kills}</code> ⚔️")
-    lines.append("\n<blockquote><i>ᴜꜱᴇ <code>/kill</code> ᴛᴏ ʀɪꜱᴇ ᴜᴘ.</i></blockquote>")
+    lines.append("\n<blockquote><i>ᴜꜱᴇ <code>/kill</code> ᴛᴏ ᴄʟɪᴍʙ ᴛʜᴇ ʀᴀɴᴋꜱ.</i></blockquote>")
     await message.reply("\n".join(lines), parse_mode=ParseMode.HTML)
+
 
 # ─── Owner: Add/Remove Coins ──────────────────────────────────────────────────
 @app.on_message(filters.command(["addcoins", "add_edollers"], prefixes=PREFIXES))
@@ -865,7 +936,7 @@ async def economy_addcoins(_, message):
     except ValueError:
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
     if amount <= 0:
-        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.</b>")
+        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
     if db is None:
         return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
     await ensure_user(target)
@@ -879,10 +950,11 @@ async def economy_addcoins(_, message):
         f"✅ <b>ᴀᴅᴅᴇᴅ</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>+{amount}</code> $"
+        f"💰 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>+{amount}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
+
 
 @app.on_message(filters.command(["removecoins", "remove_edollers"], prefixes=PREFIXES))
 async def economy_removecoins(_, message):
@@ -898,7 +970,7 @@ async def economy_removecoins(_, message):
     except ValueError:
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
     if amount <= 0:
-        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.</b>")
+        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
     if db is None:
         return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
     users_col = db["users"]
@@ -907,12 +979,12 @@ async def economy_removecoins(_, message):
         {"$inc": {"coins": -amount}, "$set": {"updated_at": datetime.now(timezone.utc)}},
     )
     if result.modified_count != 1:
-        return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ ᴏɴ ᴛᴀʀɢᴇᴛ.</b>")
+        return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴏʀ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>")
     await message.reply(
         f"✅ <b>ʀᴇᴍᴏᴠᴇᴅ</b>\n\n"
         f"<blockquote>"
         f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
-        f"💸 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>-{amount}</code> $"
+        f"💰 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>-{amount}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
     )
