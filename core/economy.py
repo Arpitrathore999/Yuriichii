@@ -1,622 +1,1029 @@
-"""Business logic for the Telegram economy system.
-
-This module intentionally contains no Pyrogram handlers. Games may call these
-functions, but social commands do not modify economy state.
-"""
+"""Telegram handlers for the isolated economy system. (Premium UI + Elara Special)"""
 from __future__ import annotations
 
-import random
 from datetime import datetime, timezone, timedelta
-from zoneinfo import ZoneInfo
+from html import escape
 
-import config
-from database.mongo import users as users_collection, mongo_client, db
-from .database import (
+from pyrogram import filters, StopPropagation, enums
+from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
+from pyrogram.errors import RPCError
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+
+from core.bot import app
+from database.mongo import db
+from core.database import (
     ensure_user,
     get_user,
-    add_coins,
-    remove_coins,
-    add_xp,
-    log_transaction,
+    get_coin_rank,
+    get_kill_rank,
+    top_rich,
+    top_killers,
+)
+from core.economy import (
+    check_user,
+    claim_daily,
+    deposit_wallet,
+    kill_user,
+    net_after_tax,
+    protect_user,
+    rob_user,
+    tax_for,
+    transfer,
+    withdraw_wallet,
+    ELARA_BOT_ID,
+    AUTO_REVIVE_HOURS,
+    MIN_BALANCE,
 )
 
-TAX_RATE = 0.10
-PROTECTION_COST = 500
-PROTECTION_DURATION = timedelta(days=1)
+PREFIXES = ["/", ".", "!"]
+OWNER_ID = int(getattr(__import__("config"), "OWNER_ID", 0) or 0)
 
-DAILY_REWARD_MIN = 2000
-DAILY_REWARD_MAX = 2000
-
-KILL_REWARD_MIN = 300
-KILL_REWARD_MAX = 500
-KILL_XP_MIN = 20
-KILL_XP_MAX = 50
-
-WALLET_MAX_PERCENT = 0.30
-
-# ✅ Rob: no cooldown, no random % — user specifies amount
-ROB_SUCCESS_CHANCE = 1.0
-ROB_MIN_TARGET_BALANCE = 1              # ✅ minimum 1 coin (koi bhi rob ho sakta)
-ROB_COOLDOWN_SECONDS = 0                # ✅ NO COOLDOWN
-
-CHECK_COST = 500
-
-# ✅ Auto-revive + minimum balance constants
-AUTO_REVIVE_HOURS = 6
-MIN_BALANCE = 300
-MIN_BALANCE_TOPUP_HOURS = 6
-
-# ─── Elara Constants ──────────────────────────────────────────────────────────
-ELARA_BOT_ID = 8899359004
-OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
+REVIVE_FEE = 500
+SET_EMOJI_FEE = 2000
 
 
-# ─── Rob Roast Messages ───────────────────────────────────────────────────────
-ELARA_ROASTS = [
-    "ᴀʀʀᴇ ʙʜᴀɪ, ᴀᴘɴᴀ ʜɪ ʙᴀʟᴀɴᴄᴇ ᴅᴇᴋʜ ʟᴇ ᴘᴇʜʟᴇ 😭",
-    "ᴛᴜ ᴍᴜᴊʜᴇ ʀᴏʙ ᴋᴀʀᴇɢᴀ? ꜱᴀᴘɴᴇ ᴍᴇ ʙʜɪ ɴᴀʜɪ 💀",
-    "ɪᴛɴɪ ʜɪᴍᴍᴀᴛ ᴋɪꜱ ᴋᴀᴀᴍ ᴋɪ, ᴊᴀʙ ʙᴀʟᴀɴᴄᴇ ʜɪ ᴢᴇʀᴏ ʜᴀɪ 🥱",
-    "ʀᴏʙʙɪɴɢ ᴍᴇ ᴇxᴘᴇʀᴛ ʙᴀɴ ɢᴀʏᴀ, ᴘᴀʀ ᴀᴍᴇᴇʀ ɴᴀʜɪ 🤡",
-    "ᴍᴇʀᴀ ᴡᴀʟʟᴇᴛ ᴛᴇʀᴇ ʜᴀᴀᴛʜ ɴᴀʜɪ ᴀᴀᴛᴀ 💅",
-    "ᴛᴜ ʀᴏʙ ᴋᴀʀ, ᴍᴀɪ ᴛᴇʀᴀ ꜰᴜᴛᴜʀᴇ ʀᴏʙ ᴋᴀʀ ʟᴜɴɢᴀ 😏",
-    "ʙᴇᴛᴀ, ᴘᴇʜʟᴇ ᴋʜᴜᴅ ᴋᴏ ʀᴇᴠɪᴠᴇ ᴋᴀʀ ʟᴇ 💀",
-    "ɪꜱᴋɪ ᴀᴜᴋᴀᴀᴛ ɴᴀʜɪ ʜᴀɪ ᴍᴇʀᴇ ᴘᴀɪꜱᴇ ᴋɪ 😎",
-    "ᴛᴇʀᴇ ᴊᴀɪꜱᴇ 100 ᴀᴀʏᴇ, 100 ɢᴀʏᴇ 🚶",
-    "ʀᴏʙʙɪɴɢ ꜱᴋɪʟʟ ᴀᴄʜʜɪ ʜᴀɪ, ᴘᴀʀ ʟᴜᴄᴋ ᴋʜᴀʀᴀʙ ʜᴀɪ 🎭",
-    "ɴɪᴄᴇ ᴛʀʏ, ʙᴜᴛ ɪ ᴅᴏɴ'ᴛ ɢᴇᴛ ʀᴏʙʙᴇᴅ 😏",
-    "ʙʀᴏ ʀᴇᴀʟʟʏ ᴛʜᴏᴜɢʜᴛ ʜᴇ ᴄᴏᴜʟᴅ ʀᴏʙ ᴍᴇ 💀",
-    "ᴛʜᴀᴛ ᴡᴀꜱ ᴄᴜᴛᴇ. ᴛʀʏ ᴀɢᴀɪɴ ɴᴇᴠᴇʀ 💅",
-    "ʏᴏᴜ ᴄᴀɴ'ᴛ ᴀꜰꜰᴏʀᴅ ᴍᴇ, ʟᴇᴛ ᴀʟᴏɴᴇ ʀᴏʙ ᴍᴇ 💰",
-    "ᴍᴏɴᴇʏ ᴅᴏᴇꜱɴ'ᴛ ɢʀᴏᴡ ᴏɴ ᴛʀᴇᴇꜱ. ᴀɴᴅ ᴅᴇꜰɪɴɪᴛᴇʟʏ ɴᴏᴛ ꜰʀᴏᴍ ᴍᴇ 🌳🚫",
-    "ʀᴏʙʙᴇᴅ ᴍᴇ? ɴᴀʜ, ʏᴏᴜ ʀᴏʙʙᴇᴅ ʏᴏᴜʀꜱᴇʟꜰ ᴏꜰ ᴅɪɢɴɪᴛʏ 🤡",
-    "ʟ + ʀᴀᴛɪᴏ + ɴᴏ ᴇᴅᴏʟʟᴇʀꜱ 🥱",
-    "ꜱᴋɪʟʟ ɪꜱꜱᴜᴇ, ᴍʏ ꜰʀɪᴇɴᴅ 💀",
-    "ᴇᴠᴇɴ ᴍʏ ꜱʜᴀᴅᴏᴡ ʜᴀꜱ ᴍᴏʀᴇ ᴍᴏɴᴇʏ ᴛʜᴀɴ ʏᴏᴜ 😭",
-    "ᴛᴏᴜᴄʜ ꜱᴏᴍᴇ ɢʀᴀꜱꜱ, ɴᴏᴛ ᴍʏ ᴡᴀʟʟᴇᴛ 🌱🚫",
-    "ꜱᴋɪʟʟ: 0 | ᴄᴏɴꜰɪᴅᴇɴᴄᴇ: 100 | ʀᴇꜱᴜʟᴛ: ꜰᴀɪʟᴇᴅ 💀",
-    "ʏᴏᴜ ᴠꜱ ᴍᴇ = ʏᴏᴜ ʟᴏꜱᴇ, ᴀʟᴡᴀʏꜱ 💪",
-    "ʙʜᴀɪ ᴛᴜ ʀᴏʙʙɪɴɢ ᴄʜʜᴏᴅ, ᴄᴏᴅɪɴɢ ꜱᴇᴇᴋʜ ʟᴇ 🤡",
-    "ʀᴏʙʙɪɴɢ ᴀ ʙᴏᴛ? ᴛʜᴀᴛ'ꜱ ᴀ ɴᴇᴡ ʟᴇᴠᴇʟ ᴏꜰ ᴅᴇꜱᴘᴇʀᴀᴛᴇ 🥴",
-    "ᴄᴏɴɢʀᴀᴛꜱ! ʏᴏᴜ ᴊᴜꜱᴛ ᴜɴʟᴏᴄᴋᴇᴅ: 'ᴄʟᴏᴡɴ ᴏꜰ ᴛʜᴇ ᴅᴀʏ' 🤡",
-    "ᴛʀʏ ᴀɢᴀɪɴ... ᴏʀ ᴅᴏɴ'ᴛ. ᴘʟᴇᴀꜱᴇ ᴅᴏɴ'ᴛ. 💅",
-    "ɪ ᴅᴏɴ'ᴛ ʜᴀᴠᴇ ᴇᴅᴏʟʟᴇʀꜱ. ɪ ʜᴀᴠᴇ ꜱᴛᴀɴᴅᴀʀᴅꜱ 😎",
-    "ʀᴏʙʙɪɴɢ ᴀ ʙᴏᴛ ɪꜱ ʟɪᴋᴇ ꜰɪɢʜᴛɪɴɢ ᴀ ᴍɪʀʀᴏʀ. ʏᴏᴜ ʟᴏꜱᴇ ᴇɪᴛʜᴇʀ ᴡᴀʏ 🪞",
-    "ʙʜᴀɪ ɪᴛɴᴀ ᴛɪᴍᴇ ᴛʜᴀ ᴛᴏʜ ᴘᴀᴅʜᴀɪ ᴋᴀʀ ʟᴇᴛᴀ 📚",
-    "ɴᴇxᴛ ᴛɪᴍᴇ ʙʀɪɴɢ ᴀ ʟᴀᴅᴅᴇʀ, ʏᴏᴜ'ʀᴇ ᴛᴏᴏ ꜱʜᴏʀᴛ ᴛᴏ ʀᴇᴀᴄʜ ᴍʏ ᴡᴀʟʟᴇᴛ 🪜😏",
-]
+# ─── Helpers ──────────────────────────────────────────────────────────────────
+def _esc(v):
+    return escape(str(v or ""))
 
 
-# ─── Kill Roast Messages ──────────────────────────────────────────────────────
-ELARA_KILL_ROASTS = [
-    "ᴛᴜ ᴍᴜᴊʜᴇ ᴋɪʟʟ ᴋᴀʀᴇɢᴀ? ᴍᴀɪ ᴛᴏ ᴛᴇʀᴇ ꜱᴀᴘɴᴏ ᴍᴇ ʙʜɪ ᴢɪɴᴅᴀ ʜᴏᴏɴ 💀",
-    "ᴋɪʟʟ ᴋᴀʀɴᴇ ꜱᴇ ᴘᴇʜʟᴇ ᴛᴜ ᴋʜᴜᴅ ᴋᴏ ᴋɪʟʟ ᴋᴀʀ ʟᴇ 🤡",
-    "ɪ ᴀᴍ ɪᴍᴍᴏʀᴛᴀʟ, ʙʀᴏ. ɴɪᴄᴇ ᴛʀʏ ᴛʜᴏᴜɢʜ 😏",
-    "ᴛᴇʀᴀ ᴋɪʟʟ ꜱᴋɪʟʟ ʟᴇᴠᴇʟ: ɴᴇɢᴀᴛɪᴠᴇ 📉",
-    "ᴍᴜᴊʜᴇ ᴋɪʟʟ ᴋᴀʀɴᴇ ᴋɪ ꜰᴜʀꜱᴀᴛ ɴᴀʜɪ ʜᴀɪ ᴛᴇʀɪ 🥱",
-    "ᴡᴏᴡ, ʏᴏᴜ ᴛʀɪᴇᴅ ᴛᴏ ᴋɪʟʟ ᴀ ʙᴏᴛ. ʙʀᴀɪɴ ᴇɴɢᴀɢᴇᴅ? 🧠❌",
-    "ᴛᴇʀᴇ ʜᴀᴀᴛʜ ɴᴀʜɪ ʟᴀɢᴇɢᴀ ᴍᴇʀᴇ ʜᴀᴛʜ 🚫",
-    "ʟ + ʀᴀᴛɪᴏ + ɴᴏ ᴋɪʟʟ ꜰᴏʀ ʏᴏᴜ 💀",
-    "ꜱᴋɪʟʟ ɪꜱꜱᴜᴇ, ᴄᴀɴ'ᴛ ᴋɪʟʟ ᴛʜᴇ ᴜɴᴋɪʟʟᴀʙʟᴇ 💪",
-    "ᴛᴜ ᴛᴏ ꜱᴀᴘɴᴇ ᴍᴇ ʙʜɪ ᴋɪʟʟ ɴᴀʜɪ ᴋᴀʀ ꜱᴀᴋᴛᴀ ᴍᴜᴊʜᴇ 😴",
-    "ᴍᴇʀᴀ ʜᴇᴀʟᴛʜ ᴘᴏɪɴᴛ: ∞ | ᴛᴇʀᴀ ᴅᴀᴍᴀɢᴇ: 0 📊",
-    "ᴀᴛᴛᴇᴍᴘᴛ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ɢᴇᴛᴛɪɴɢ ᴀ ʟɪꜰᴇ 🎮",
-    "ʙʜᴀɪ ᴋɪʟʟ ᴋʀɴᴇ ꜱᴇ ᴘᴇʜʟᴇ ʀᴇᴠɪᴠᴇ ᴋᴀʀ ʟᴇᴛᴀ ᴋʜᴜᴅ ᴋᴏ 💀",
-    "ɪ ᴀᴍ ᴛʜᴇ ʙᴏᴛ, ʏᴏᴜ ᴀʀᴇ ᴛʜᴇ ᴊᴏᴋᴇ 🤡",
-    "ᴄᴏɴɢʀᴀᴛꜱ! ʏᴏᴜ ᴊᴜꜱᴛ ᴛʀɪᴇᴅ ᴋɪʟʟɪɴɢ ᴛʜᴇ ᴜɴᴋɪʟʟᴀʙʟᴇ 😂",
-]
+def _mention(user_id, name):
+    return f'<a href="tg://user?id={int(user_id)}">{_esc(name or "User")}</a>'
 
 
-def now_utc() -> datetime:
-    return datetime.now(timezone.utc)
+def _name(user):
+    return (
+        getattr(user, "first_name", None)
+        or getattr(user, "username", None)
+        or str(getattr(user, "id", "User"))
+    )
 
 
-def _is_protected(target: dict) -> bool:
-    """Safe protection check — handles both naive and aware datetimes from MongoDB."""
-    until = target.get("protection_until")
-    if not until:
-        return False
-    if isinstance(until, datetime):
-        if until.tzinfo is None:
-            until = until.replace(tzinfo=timezone.utc)
-        try:
-            return until > now_utc()
-        except Exception:
-            return False
-    return False
+def _reply_target(message):
+    reply = message.reply_to_message
+    if reply and reply.from_user:
+        return reply.from_user
+    return None
 
 
-def economy_timezone():
-    name = getattr(config, "ECONOMY_TZ", "Asia/Kolkata") or "Asia/Kolkata"
+async def _ensure_from_message(message):
+    if message.from_user:
+        await ensure_user(message.from_user)
+
+
+async def _resolve_private_target(message, token):
     try:
-        return ZoneInfo(name)
+        if token.lstrip("-").isdigit():
+            return await app.get_users(int(token))
+        return await app.get_users(token.lstrip("@"))
     except Exception:
-        return ZoneInfo("UTC")
+        return None
 
 
-def tax_for(amount: int) -> int:
-    amount = int(amount)
-    return max(0, int(amount * TAX_RATE))
+async def _is_owner(message):
+    return bool(message.from_user and int(message.from_user.id) == OWNER_ID)
 
 
-def net_after_tax(amount: int) -> int:
-    amount = int(amount)
-    return amount - tax_for(amount)
+def _format_remaining(seconds: int) -> str:
+    """Format seconds → '23ʜ 45ᴍ 12ꜱ'."""
+    if seconds <= 0:
+        return "—"
+    h = seconds // 3600
+    m = (seconds % 3600) // 60
+    s = seconds % 60
+    parts = []
+    if h:
+        parts.append(f"{h}ʜ")
+    if m:
+        parts.append(f"{m}ᴍ")
+    if s or not parts:
+        parts.append(f"{s}ꜱ")
+    return " ".join(parts)
 
 
-def wallet_limit(coins: int) -> int:
-    return int(max(0, coins) / (1 - WALLET_MAX_PERCENT))
+# ─── Economy Close/Open per GC ────────────────────────────────────────────────
+async def _is_economy_enabled(chat_id):
+    if db is None:
+        return True
+    doc = await db["economy_settings"].find_one({"chat_id": int(chat_id)})
+    if not doc:
+        return True
+    return bool(doc.get("enabled", True))
 
 
-async def deposit_wallet(user_id: int, amount: int):
-    if amount <= 0:
-        return {"ok": False, "reason": "invalid_amount"}
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-    user = await col.find_one({"_id": int(user_id)})
-    if not user:
-        return {"ok": False, "reason": "user"}
-    coins = int(user.get("coins", 0))
-    wallet = int(user.get("wallet", 0))
-    maximum = int((coins + wallet) * WALLET_MAX_PERCENT)
-    if wallet + amount > maximum:
-        return {"ok": False, "reason": "wallet_limit", "maximum": maximum, "wallet": wallet}
-    result = await col.update_one(
-        {"_id": int(user_id), "coins": {"$gte": amount}, "wallet": {"$gte": 0}},
-        {"$inc": {"coins": -amount, "wallet": amount}, "$set": {"updated_at": now_utc()}},
-    )
-    if result.modified_count != 1:
-        return {"ok": False, "reason": "insufficient"}
-    await log_transaction(user_id, "wallet_deposit", amount,
-                           balance_before=coins, balance_after=coins - amount)
-    return {"ok": True, "amount": amount, "wallet": wallet + amount, "coins": coins - amount}
-
-
-async def withdraw_wallet(user_id: int, amount: int):
-    if amount <= 0:
-        return {"ok": False, "reason": "invalid_amount"}
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-    user = await col.find_one({"_id": int(user_id)})
-    if not user:
-        return {"ok": False, "reason": "user"}
-    coins = int(user.get("coins", 0))
-    wallet = int(user.get("wallet", 0))
-    if wallet < amount:
-        return {"ok": False, "reason": "insufficient"}
-    result = await col.update_one(
-        {"_id": int(user_id), "wallet": {"$gte": amount}},
-        {"$inc": {"coins": amount, "wallet": -amount}, "$set": {"updated_at": now_utc()}},
-    )
-    if result.modified_count != 1:
-        return {"ok": False, "reason": "insufficient"}
-    await log_transaction(user_id, "wallet_withdraw", amount,
-                           balance_before=coins, balance_after=coins + amount)
-    return {"ok": True, "amount": amount, "wallet": wallet - amount, "coins": coins + amount}
-
-
-async def transfer(sender_id: int, recipient_id: int, amount: int):
-    if amount <= 0:
-        return {"ok": False, "reason": "invalid_amount"}
-    if sender_id == recipient_id:
-        return {"ok": False, "reason": "self"}
-    sender = await get_user(sender_id)
-    recipient = await get_user(recipient_id)
-    if not sender or not recipient:
-        return {"ok": False, "reason": "user"}
-    if int(recipient_id) <= 0:
-        return {"ok": False, "reason": "user"}
-    client = mongo_client()
-    col = users_collection()
-    if client is None or col is None:
-        return {"ok": False, "reason": "database"}
-    tax = tax_for(amount)
-    net = amount - tax
-    try:
-        async with await client.start_session() as session:
-            async with session.start_transaction():
-                result = await col.update_one(
-                    {"_id": int(sender_id), "coins": {"$gte": amount}},
-                    {"$inc": {"coins": -amount}, "$set": {"updated_at": now_utc()}},
-                    session=session,
-                )
-                if result.modified_count != 1:
-                    await session.abort_transaction()
-                    return {"ok": False, "reason": "insufficient"}
-                await col.update_one(
-                    {"_id": int(recipient_id)},
-                    {"$inc": {"coins": net}, "$set": {"updated_at": now_utc()}},
-                    session=session,
-                )
-                if tax > 0:
-                    await col.update_one(
-                        {"_id": ELARA_BOT_ID},
-                        {"$inc": {"coins": tax}, "$set": {"updated_at": now_utc()}},
-                        upsert=True, session=session,
-                    )
-                await log_transaction(sender_id, "transfer_sent", -amount,
-                                      balance_before=int(sender.get("coins", 0)),
-                                      balance_after=int(sender.get("coins", 0)) - amount,
-                                      meta={"to": recipient_id, "tax": tax},
-                                      session=session)
-                await log_transaction(recipient_id, "transfer_received", net,
-                                      meta={"from": sender_id, "gross": amount, "tax": tax},
-                                      session=session)
-        return {"ok": True, "gross": amount, "tax": tax, "net": net}
-    except Exception as exc:
-        return {"ok": False, "reason": "transaction_unavailable", "error": str(exc)}
-
-
-async def claim_daily(user_id: int):
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-    tz = economy_timezone()
-    today = datetime.now(tz).date().isoformat()
-    reward = random.randint(DAILY_REWARD_MIN, DAILY_REWARD_MAX)
-    result = await col.update_one(
-        {"_id": int(user_id),
-         "$or": [
-             {"daily_last_claim": {"$exists": False}},
-             {"daily_last_claim": {"$ne": today}},
-         ]},
-        {"$inc": {"coins": reward},
-         "$set": {"daily_last_claim": today, "updated_at": now_utc()}},
-    )
-    if result.modified_count != 1:
-        return {"ok": False, "reason": "already_claimed", "date": today}
-    await log_transaction(user_id, "daily", reward)
-    user = await get_user(user_id)
-    return {"ok": True, "reward": reward, "balance": int(user.get("coins", 0))}
-
-
-async def kill_user(killer_id: int, target_id: int):
-    if killer_id == target_id:
-        return {"ok": False, "reason": "self"}
-    if killer_id <= 0 or target_id <= 0:
-        return {"ok": False, "reason": "invalid"}
-    if int(target_id) == ELARA_BOT_ID:
-        return {"ok": False, "reason": "elara_kill_roast",
-                "roast": random.choice(ELARA_KILL_ROASTS)}
-    killer = await get_user(killer_id)
-    target = await get_user(target_id)
-    if not killer or not target:
-        return {"ok": False, "reason": "user"}
-    if target.get("status", "alive") == "dead":
-        return {"ok": False, "reason": "dead"}
-    if killer.get("status", "alive") == "dead":
-        return {"ok": False, "reason": "killer_dead"}
-    if _is_protected(target):
-        return {"ok": False, "reason": "protected"}
-
-    reward = random.randint(KILL_REWARD_MIN, KILL_REWARD_MAX)
-    xp_reward = random.randint(KILL_XP_MIN, KILL_XP_MAX)
-    client = mongo_client()
-    col = users_collection()
-    if client is None or col is None:
-        return {"ok": False, "reason": "database"}
-    try:
-        async with await client.start_session() as session:
-            async with session.start_transaction():
-                result = await col.update_one(
-                    {"_id": int(target_id), "status": "alive"},
-                    {"$set": {"status": "dead",
-                              "dead_since": now_utc(),
-                              "updated_at": now_utc()}},
-                    session=session,
-                )
-                if result.modified_count != 1:
-                    await session.abort_transaction()
-                    return {"ok": False, "reason": "not_available"}
-                killer_update = await col.update_one(
-                    {"_id": int(killer_id), "status": "alive"},
-                    {"$inc": {"kills": 1, "coins": reward},
-                     "$set": {"updated_at": now_utc()}},
-                    session=session,
-                )
-                if killer_update.modified_count != 1:
-                    await session.abort_transaction()
-                    return {"ok": False, "reason": "killer_unavailable"}
-                xp = await add_xp(killer_id, xp_reward, session=session)
-                await log_transaction(killer_id, "kill_reward", reward,
-                                      meta={"target": target_id}, session=session)
-        return {"ok": True, "coins": reward, "xp": xp_reward, "level": xp}
-    except Exception as exc:
-        return {"ok": False, "reason": "transaction_unavailable", "error": str(exc)}
-
-
-async def rob_user(robber_id: int, target_id: int, requested_amount: int):
-    """Rob specified amount from target.
-    - No cooldown
-    - Amount is mandatory
-    - If target has less than requested → 'insufficient'
-    - 10% tax to Elara, 90% to robber
-    """
-    if robber_id == target_id:
-        return {"ok": False, "reason": "self"}
-
-    # Elara special case
-    if int(target_id) == ELARA_BOT_ID:
-        if int(robber_id) == OWNER_ID:
-            pass  # Owner can rob Elara
-        else:
-            return {"ok": False, "reason": "elara_roast",
-                    "roast": random.choice(ELARA_ROASTS)}
-
-    # Validate amount
-    if not requested_amount or requested_amount <= 0:
-        return {"ok": False, "reason": "invalid_amount"}
-
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-
-    robber = await get_user(robber_id)
-    target = await get_user(target_id)
-    if not robber or not target:
-        return {"ok": False, "reason": "user"}
-
-    # Protection check
-    if _is_protected(target):
-        return {"ok": False, "reason": "protected"}
-
-    target_coins = int(target.get("coins", 0))
-
-    # ✅ Minimum balance check (min 1)
-    if target_coins < ROB_MIN_TARGET_BALANCE:
-        return {"ok": False, "reason": "insufficient",
-                "available": target_coins, "requested": requested_amount}
-
-    # ✅ If target has less than requested → insufficient
-    if target_coins < requested_amount:
-        return {"ok": False, "reason": "insufficient",
-                "available": target_coins, "requested": requested_amount}
-
-    # ✅ Full amount rob
-    amount = requested_amount
-    tax = tax_for(amount)
-    net = amount - tax
-
-    client = mongo_client()
-    if client is None:
-        return {"ok": False, "reason": "database"}
-
-    try:
-        async with await client.start_session() as session:
-            async with session.start_transaction():
-                stolen = await col.update_one(
-                    {"_id": int(target_id), "coins": {"$gte": amount}},
-                    {"$inc": {"coins": -amount}, "$set": {"updated_at": now_utc()}},
-                    session=session,
-                )
-                if stolen.modified_count != 1:
-                    await session.abort_transaction()
-                    return {"ok": False, "reason": "insufficient",
-                            "available": target_coins, "requested": requested_amount}
-
-                await col.update_one(
-                    {"_id": int(robber_id)},
-                    {"$inc": {"coins": net}, "$set": {"updated_at": now_utc()}},
-                    session=session,
-                )
-
-                if tax > 0:
-                    await col.update_one(
-                        {"_id": ELARA_BOT_ID},
-                        {"$inc": {"coins": tax}, "$set": {"updated_at": now_utc()}},
-                        upsert=True, session=session,
-                    )
-
-                await log_transaction(robber_id, "rob_received", net,
-                                      meta={"target": target_id, "gross": amount, "tax": tax},
-                                      session=session)
-                await log_transaction(target_id, "robbed", -amount,
-                                      meta={"by": robber_id}, session=session)
-        return {"ok": True, "success": True, "amount": net, "gross": amount, "tax": tax}
-    except Exception as exc:
-        return {"ok": False, "reason": "transaction_unavailable", "error": str(exc)}
-
-
-async def protect_user(user_id: int):
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-    user = await get_user(user_id)
-    if user and _is_protected(user):
-        return {"ok": False, "reason": "already_protected"}
-
-    until = now_utc() + PROTECTION_DURATION
-    result = await col.update_one(
-        {"_id": int(user_id), "coins": {"$gte": PROTECTION_COST}},
-        {"$inc": {"coins": -PROTECTION_COST},
-         "$set": {"protection_until": until, "updated_at": now_utc()}},
-    )
-    if result.modified_count != 1:
-        return {"ok": False, "reason": "insufficient"}
-    await col.update_one(
-        {"_id": ELARA_BOT_ID},
-        {"$inc": {"coins": PROTECTION_COST}, "$set": {"updated_at": now_utc()}},
+async def _set_economy(chat_id, enabled):
+    if db is None:
+        return False
+    await db["economy_settings"].update_one(
+        {"chat_id": int(chat_id)},
+        {"$set": {"chat_id": int(chat_id), "enabled": bool(enabled)}},
         upsert=True,
     )
-    await log_transaction(user_id, "protection", -PROTECTION_COST,
-                          meta={"until": until.isoformat()})
-    return {"ok": True, "until": until}
+    return True
 
 
-async def check_user(requester_id: int, target_id: int):
-    if requester_id == target_id:
-        return {"ok": False, "reason": "self"}
-    target = await get_user(target_id)
-    if not target:
-        return {"ok": False, "reason": "user"}
-    col = users_collection()
-    if col is None:
-        return {"ok": False, "reason": "database"}
-    charged = await col.update_one(
-        {"_id": int(requester_id), "coins": {"$gte": CHECK_COST}},
-        {"$inc": {"coins": -CHECK_COST}, "$set": {"updated_at": now_utc()}},
+@app.on_message(filters.command("close", prefixes=PREFIXES) & filters.group)
+async def economy_close(_, message):
+    if not message.from_user:
+        return
+    try:
+        member = await app.get_chat_member(message.chat.id, message.from_user.id)
+        if member.status not in (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR):
+            if int(message.from_user.id) != OWNER_ID:
+                return await message.reply("❌ <b>ᴀᴅᴍɪɴ ᴏɴʟʏ.</b>")
+    except Exception:
+        return await message.reply("❌ <b>ᴘᴇʀᴍɪꜱꜱɪᴏɴ ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
+
+    ok = await _set_economy(message.chat.id, False)
+    if not ok:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    await message.reply(
+        "🔒 <b>ᴇᴄᴏɴᴏᴍʏ ᴄʟᴏꜱᴇᴅ</b>\n\n"
+        "<i>ᴀʟʟ ᴇᴄᴏɴᴏᴍʏ ᴄᴏᴍᴍᴀɴᴅꜱ ᴀʀᴇ ɴᴏᴡ ᴅɪꜱᴀʙʟᴇᴅ ɪɴ ᴛʜɪꜱ ɢʀᴏᴜᴘ.</i>\n\n"
+        "🔄 <b>ꜰᴏʀ ʀᴇᴏᴘᴇɴɪɴɢ :</b> <code>/open</code>",
+        parse_mode=ParseMode.HTML,
     )
-    if charged.modified_count != 1:
-        return {"ok": False, "reason": "insufficient"}
-    await col.update_one(
-        {"_id": ELARA_BOT_ID},
-        {"$inc": {"coins": CHECK_COST}, "$set": {"updated_at": now_utc()}},
-        upsert=True,
+
+
+@app.on_message(filters.command("open", prefixes=PREFIXES) & filters.group)
+async def economy_open(_, message):
+    if not message.from_user:
+        return
+    try:
+        member = await app.get_chat_member(message.chat.id, message.from_user.id)
+        if member.status not in (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR):
+            if int(message.from_user.id) != OWNER_ID:
+                return await message.reply("❌ <b>ᴀᴅᴍɪɴ ᴏɴʟʏ.</b>")
+    except Exception:
+        return await message.reply("❌ <b>ᴘᴇʀᴍɪꜱꜱɪᴏɴ ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
+
+    ok = await _set_economy(message.chat.id, True)
+    if not ok:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    await message.reply(
+        "🔓 <b>ᴇᴄᴏɴᴏᴍʏ ᴏᴘᴇɴᴇᴅ</b>\n\n"
+        "<i>ᴀʟʟ ᴇᴄᴏɴᴏᴍʏ ᴄᴏᴍᴍᴀɴᴅꜱ ᴀʀᴇ ɴᴏᴡ ᴇɴᴀʙʟᴇᴅ ɪɴ ᴛʜɪꜱ ɢʀᴏᴜᴘ.</i>",
+        parse_mode=ParseMode.HTML,
     )
 
-    until = target.get("protection_until")
-    active = _is_protected(target)
 
-    if until and isinstance(until, datetime) and until.tzinfo is None:
-        until = until.replace(tzinfo=timezone.utc)
+# ─── Global Economy Guard ─────────────────────────────────────────────────────
+ECONOMY_COMMANDS = {
+    "bal", "balance", "daily", "kill", "revive", "rob",
+    "wallet", "give", "protect", "check", "setemoji",
+    "toprich", "topkillers",
+}
 
-    remaining_seconds = 0
-    if active and until:
+
+@app.on_message(filters.group, group=-50)
+async def _economy_guard(_, message):
+    if not message.text and not message.caption:
+        return
+    text = (message.text or message.caption or "").strip()
+    if not text or text[0] not in PREFIXES:
+        return
+
+    # ✅ FIX: Handle bare prefix (e.g. "/", "!", ".") without IndexError
+    parts = text[1:].split()
+    if not parts:
+        return
+    cmd = parts[0].split("@")[0].lower()
+    if not cmd:
+        return
+    if cmd not in ECONOMY_COMMANDS:
+        return
+
+    if message.from_user and int(message.from_user.id) == OWNER_ID:
+        return
+    if not await _is_economy_enabled(message.chat.id):
         try:
-            remaining_seconds = max(0, int((until - now_utc()).total_seconds()))
+            await message.reply(
+                "🔒 <b>ᴇᴄᴏɴᴏᴍʏ ᴄʟᴏꜱᴇᴅ</b>\n\n"
+                "<i>ᴀʟʟ ᴇᴄᴏɴᴏᴍʏ ᴄᴏᴍᴍᴀɴᴅꜱ ᴀʀᴇ ɴᴏᴡ ᴅɪꜱᴀʙʟᴇᴅ ɪɴ ᴛʜɪꜱ ɢʀᴏᴜᴘ.</i>\n\n"
+                "🔄 <b>ꜰᴏʀ ʀᴇᴏᴘᴇɴɪɴɢ :</b> <code>/open</code>",
+                parse_mode=ParseMode.HTML,
+            )
         except Exception:
-            remaining_seconds = 0
-
-    await log_transaction(requester_id, "check", -CHECK_COST,
-                          meta={"target": target_id})
-    return {
-        "ok": True,
-        "target": target,
-        "protected": active,
-        "protection_until": until if active else None,
-        "protection_remaining": remaining_seconds,
-    }
+            pass
+        raise StopPropagation
 
 
-# ─── Auto-Revive + Minimum Balance ────────────────────────────────────────────
+# ─── Profile ──────────────────────────────────────────────────────────────────
+async def _profile_text(user):
+    await ensure_user(user)
+    doc = await get_user(user.id)
+    coin_rank = await get_coin_rank(user.id)
+    kill_rank = await get_kill_rank(user.id)
 
-async def check_and_apply_auto_revive(user_id: int) -> dict:
-    """Check user ke liye auto-revive + minimum balance apply karo.
-    Returns: {"revived": bool, "topped_up": int}
-    """
-    user = await get_user(user_id)
-    if not user:
-        return {"revived": False, "topped_up": 0}
+    level = int(doc.get("level", 1))
+    xp = int(doc.get("xp", 0))
+    required = level * 1000
 
-    col = users_collection()
-    if col is None:
-        return {"revived": False, "topped_up": 0}
+    status = str(doc.get("status", "alive"))
+    status_icon = "🟢 ᴀʟɪᴠᴇ" if status == "alive" else "☠️ ᴅᴇᴀᴅ"
 
-    now = now_utc()
-    updates = {}
-    revived = False
-    topped_up = 0
-
-    # ── Auto-revive ──
-    if str(user.get("status", "alive")).lower() == "dead":
-        dead_since = user.get("dead_since")
+    # ✅ Auto-revive hint
+    revive_note = ""
+    if status == "dead":
+        dead_since = doc.get("dead_since")
         if dead_since:
             if isinstance(dead_since, datetime) and dead_since.tzinfo is None:
                 dead_since = dead_since.replace(tzinfo=timezone.utc)
-            try:
-                if now - dead_since >= timedelta(hours=AUTO_REVIVE_HOURS):
-                    updates["status"] = "alive"
-                    updates["dead_since"] = None
-                    revived = True
-            except Exception:
-                pass
+            elapsed = datetime.now(timezone.utc) - dead_since
+            remaining = timedelta(hours=AUTO_REVIVE_HOURS) - elapsed
+            if remaining.total_seconds() > 0:
+                hrs = int(remaining.total_seconds() // 3600)
+                mins = int((remaining.total_seconds() % 3600) // 60)
+                revive_note = f" <i>(auto-revive in {hrs}ʜ {mins}ᴍ)</i>"
+            else:
+                revive_note = " <i>(reviving soon)</i>"
 
-    # ── Minimum balance top-up ──
-    coins = int(user.get("coins", 0))
-    if coins < MIN_BALANCE:
-        low_since = user.get("low_balance_since")
-        if not low_since:
-            updates["low_balance_since"] = now
-        else:
-            if isinstance(low_since, datetime) and low_since.tzinfo is None:
-                low_since = low_since.replace(tzinfo=timezone.utc)
-            try:
-                if now - low_since >= timedelta(hours=MIN_BALANCE_TOPUP_HOURS):
-                    topup = MIN_BALANCE - coins
-                    updates["coins"] = MIN_BALANCE
-                    updates["low_balance_since"] = None
-                    topped_up = topup
-            except Exception:
-                pass
+    emoji = doc.get("custom_emoji") or "👤"
+
+    return (
+        f"{emoji} <b>{_esc(_name(user))}</b>\n\n"
+        f"<blockquote>"
+        f"💰 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+        f"🏆 <b>ɢʟᴏʙᴀʟ ʀᴀɴᴋ</b> — <code>#{coin_rank or '—'}</code>\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — {status_icon}{revive_note}\n"
+        f"⚔️ <b>ᴋɪʟʟꜱ</b> — <code>{int(doc.get('kills', 0))}</code> (#{kill_rank or '—'})\n"
+        f"💠 <b>ʟᴇᴠᴇʟ</b> — <code>{level}</code> • <code>{xp}/{required}</code> xᴘ"
+        f"</blockquote>\n"
+        f"<blockquote><i>ᴜꜱᴇ <code>/setemoji</code> ᴛᴏ ᴄᴜꜱᴛᴏᴍɪᴢᴇ ʏᴏᴜʀ ᴇᴍᴏᴊɪ.</i></blockquote>"
+    )
+
+
+# ─── Balance ──────────────────────────────────────────────────────────────────
+@app.on_message(filters.command(["bal", "balance"], prefixes=PREFIXES))
+async def economy_balance(_, message):
+    await _ensure_from_message(message)
+
+    target = message.from_user
+    if message.reply_to_message and message.reply_to_message.from_user:
+        target = message.reply_to_message.from_user
+    elif len(message.command or []) > 1:
+        return await message.reply(
+            "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/bal</code> ᴏʀ ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ.",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if not target:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴜꜱᴇʀ.</b>")
+
+    if target.is_bot:
+        if int(target.id) == ELARA_BOT_ID:
+            await ensure_user(target)
+            await message.reply(await _profile_text(target), parse_mode=ParseMode.HTML)
+            return
+        return await message.reply(
+            "🤖 <b>ᴛʜɪꜱ ᴜꜱᴇʀ ɪꜱ ᴀ ʙᴏᴛ.</b>\n"
+            "<i>ʙᴏᴛꜱ ᴅᴏɴ'ᴛ ʜᴀᴠᴇ ᴇᴄᴏɴᴏᴍʏ ᴀᴄᴄᴏᴜɴᴛꜱ.</i>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    # ✅ ensure_user (naya ho toh 300 se start)
+    await ensure_user(target)
+
+    # Low-balance recovery: start a 6-hour timer, then set balance to 300.
+    # Never refill immediately after robbing/spending.
+    if db is not None:
+        try:
+            col = db["users"]
+            now = datetime.now(timezone.utc)
+            u = await col.find_one(
+                {"_id": int(target.id)},
+                {"coins": 1, "low_balance_since": 1},
+            )
+            if u:
+                coins = int(u.get("coins", 0))
+                low_since = u.get("low_balance_since")
+                if coins >= MIN_BALANCE:
+                    if low_since is not None:
+                        await col.update_one(
+                            {"_id": int(target.id)},
+                            {"$set": {"low_balance_since": None}},
+                        )
+                elif low_since is None:
+                    await col.update_one(
+                        {"_id": int(target.id), "low_balance_since": None},
+                        {"$set": {"low_balance_since": now}},
+                    )
+                else:
+                    if low_since.tzinfo is None:
+                        low_since = low_since.replace(tzinfo=timezone.utc)
+                    if (now - low_since).total_seconds() >= 6 * 60 * 60:
+                        await col.update_one(
+                            {"_id": int(target.id), "coins": {"$lt": MIN_BALANCE}},
+                            {"$set": {
+                                "coins": MIN_BALANCE,
+                                "low_balance_since": None,
+                                "updated_at": now,
+                            }},
+                        )
+        except Exception as e:
+            print(f"[LOW BALANCE RECOVERY ERROR] {type(e).__name__}: {e}", flush=True)
+
+    await message.reply(await _profile_text(target), parse_mode=ParseMode.HTML)
+
+
+# ─── Daily ────────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("daily", prefixes=PREFIXES))
+async def economy_daily(_, message):
+    if message.chat.type != ChatType.PRIVATE:
+        return await message.reply("❌ <b>ᴅᴀɪʟʏ ᴏɴʟʏ ɪɴ ᴘʀɪᴠᴀᴛᴇ ᴄʜᴀᴛ.</b>")
+    await _ensure_from_message(message)
+    result = await claim_daily(message.from_user.id)
+    if not result["ok"]:
+        if result["reason"] == "already_claimed":
+            return await message.reply(
+                "🎁 <b>ᴀʟʀᴇᴀᴅʏ ᴄʟᴀɪᴍᴇᴅ ᴛᴏᴅᴀʏ.</b>\n<i>ᴄᴏᴍᴇ ʙᴀᴄᴋ ᴀꜰᴛᴇʀ ᴍɪᴅɴɪɢʜᴛ.</i>",
+                parse_mode=ParseMode.HTML,
+            )
+        return await message.reply("❌ <b>ᴇᴄᴏɴᴏᴍʏ ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+    await message.reply(
+        "🎁 <b>ᴅᴀɪʟʏ ʀᴇᴡᴀʀᴅ ᴄʟᴀɪᴍᴇᴅ</b>\n\n"
+        f"<blockquote>"
+        f"💰 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['reward']}</code> $\n"
+        f"💳 <b>ʙᴀʟᴀɴᴄᴇ</b> — <code>{result['balance']}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Kill ─────────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("kill", prefixes=PREFIXES))
+async def economy_kill(_, message):
+    await _ensure_from_message(message)
+    target = _reply_target(message)
+    if not target:
+        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ /kill.</b>")
+
+    # ✅ Ensure target exists in DB (naya ho toh 300 se)
+    await ensure_user(target)
+
+    result = await kill_user(message.from_user.id, target.id)
+    reason = result.get("reason")
+
+    if reason == "elara_kill_roast":
+        return await message.reply(
+            f"😎 <b>{result.get('roast', 'Nice try.')}</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if reason == "protected":
+        return await message.reply(
+            "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
+            "🔒 <b>ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if not result["ok"]:
+        return await message.reply({
+            "self": "❌ ᴋɪʟʟ ʏᴏᴜʀꜱᴇʟꜰ ɴᴀʜɪ ᴋᴀʀ ꜱᴀᴋᴛᴇ.",
+            "dead": "☠️ ᴛʜᴀᴛ ᴜꜱᴇʀ ɪꜱ ᴀʟʀᴇᴀᴅʏ ᴅᴇᴀᴅ.",
+            "killer_dead": "☠️ ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ᴋɪʟʟ.",
+            "killer_unavailable": "❌ ʏᴏᴜʀ ᴋɪʟʟ ꜰᴀɪʟᴇᴅ.",
+            "not_available": "❌ ᴛᴀʀɢᴇᴛ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
+            "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
+        }.get(reason, "❌ <b>ᴋɪʟʟ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
+
+    level_info = result.get("level", {})
+    level_note = f"\n💠 <b>ʟᴇᴠᴇʟ ᴜᴘ</b> — <code>{level_info['level']}</code>" if level_info.get("levels") else ""
+
+    await message.reply(
+        "⚔️ <b>ᴋɪʟʟ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
+        f"<blockquote>"
+        f"💀 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ʀᴇᴡᴀʀᴅ</b> — <code>+{result['coins']}</code> $\n"
+        f"✨ <b>xᴘ</b> — <code>+{result['xp']}</code>{level_note}"
+        f"</blockquote>\n\n"
+        f"<i>⏳ ᴛᴀʀɢᴇᴛ ᴡɪʟʟ ᴀᴜᴛᴏ-ʀᴇᴠɪᴠᴇ ɪɴ {AUTO_REVIVE_HOURS}ʜ</i>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Revive ───────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("revive", prefixes=PREFIXES))
+async def economy_revive(_, message):
+    await _ensure_from_message(message)
+
+    target = message.from_user
+    is_self = True
+    if message.reply_to_message and message.reply_to_message.from_user:
+        target = message.reply_to_message.from_user
+        is_self = (int(target.id) == int(message.from_user.id))
+
+    if not target or target.is_bot:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴜꜱᴇʀ.</b>")
+
+    reviver = await get_user(message.from_user.id)
+    victim_doc = await get_user(target.id)
+
+    if reviver is None or victim_doc is None:
+        return await message.reply("❌ <b>ᴇᴄᴏɴᴏᴍʏ ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    if str(victim_doc.get("status", "alive")).lower() != "dead":
+        return await message.reply(
+            f"❌ {_mention(target.id, _name(target))} ɪꜱ ɴᴏᴛ ᴅᴇᴀᴅ.",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if not is_self:
+        if str(reviver.get("status", "alive")).lower() != "alive":
+            return await message.reply(
+                "☠️ <b>ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ʀᴇᴠɪᴠᴇ ᴏᴛʜᴇʀꜱ.</b>\n"
+                "<i>ᴘᴇʜʟᴇ ᴋʜᴜᴅ ᴋᴏ ʀᴇᴠɪᴠᴇ ᴋᴀʀᴏ <code>/revive</code> ꜱᴇ.</i>",
+                parse_mode=ParseMode.HTML,
+            )
+
+    if int(reviver.get("coins", 0)) < REVIVE_FEE:
+        return await message.reply(
+            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴇᴅᴏʟʟᴇʀꜱ.</b>\n"
+            f"<i>ʀᴇᴠɪᴠᴇ ꜰᴇᴇ — <code>{REVIVE_FEE}</code> $</i>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if db is None:
+        return await message.reply("❌ <b>ᴇᴄᴏɴᴏᴍʏ ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    users_col = db["users"]
+    deduct = await users_col.update_one(
+        {"_id": message.from_user.id, "coins": {"$gte": REVIVE_FEE}},
+        {"$inc": {"coins": -REVIVE_FEE}},
+    )
+    if deduct.modified_count != 1:
+        return await message.reply("❌ <b>ꜰᴀɪʟᴇᴅ ᴛᴏ ᴅᴇᴅᴜᴄᴛ ꜰᴇᴇ.</b>")
+
+    await users_col.update_one(
+        {"_id": target.id},
+        {"$set": {"status": "alive", "dead_since": None}},   # ✅ reset dead_since
+    )
+
+    await users_col.update_one(
+        {"_id": ELARA_BOT_ID},
+        {"$inc": {"coins": REVIVE_FEE}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+
+    new_balance = int(reviver.get("coins", 0)) - REVIVE_FEE
+    await message.reply(
+        "✨ <b>ʀᴇᴠɪᴠᴇ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — 🟢 ᴀʟɪᴠᴇ\n"
+        f"💰 <b>ꜰᴇᴇ</b> — <code>-{REVIVE_FEE}</code> $\n"
+        f"💳 <b>ʏᴏᴜʀ ʙᴀʟᴀɴᴄᴇ</b> — <code>{new_balance}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Rob ──────────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("rob", prefixes=PREFIXES))
+async def economy_rob(_, message):
+    await _ensure_from_message(message)
+    target = _reply_target(message)
+    if not target:
+        return await message.reply(
+            "❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ /rob.</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    # ✅ Amount mandatory
+    if len(message.command or []) != 2:
+        return await message.reply(
+            "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/rob &lt;amount&gt;</code>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    try:
+        amount = int(message.command[1])
+    except ValueError:
+        return await message.reply(
+            "❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if amount <= 0:
+        return await message.reply(
+            "❌ <b>ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    # ✅ Ensure target exists in DB
+    await ensure_user(target)
+
+    result = await rob_user(message.from_user.id, target.id, amount)
+    reason = result.get("reason")
+
+    if reason == "elara_roast":
+        return await message.reply(
+            f"😎 <b>{result.get('roast', 'Nice try.')}</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if reason == "protected":
+        return await message.reply(
+            "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
+            "🔒 <b>ᴄʜᴇᴄᴋ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ :</b> <code>/check</code> <i>(reply)</i>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if reason == "invalid_amount":
+        return await message.reply(
+            "❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if reason == "insufficient":
+        return await message.reply(
+            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ!</b>\n\n"
+            f"<blockquote>"
+            f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
+            f"💰 <b>ʜᴀꜱ</b> — <code>{result.get('available', 0)}</code> $\n"
+            f"🎯 <b>ʏᴏᴜ ᴛʀɪᴇᴅ</b> — <code>{amount}</code> $"
+            f"</blockquote>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if not result.get("ok"):
+        return await message.reply({
+            "self": "❌ ʏᴏᴜ ᴄᴀɴ'ᴛ ʀᴏʙ ʏᴏᴜʀꜱᴇʟꜰ.",
+            "user": "❌ ᴜꜱᴇʀ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
+            "database": "❌ ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
+            "not_available": "❌ ᴛᴀʀɢᴇᴛ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
+            "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
+        }.get(reason, "❌ <b>ʀᴏʙ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
+
+    # Start the victim's 6-hour low-balance recovery timer after a successful rob.
+    if db is not None:
+        try:
+            users_col = db["users"]
+            victim = await users_col.find_one(
+                {"_id": int(target.id)}, {"coins": 1, "low_balance_since": 1}
+            )
+            if victim and int(victim.get("coins", 0)) < MIN_BALANCE and not victim.get("low_balance_since"):
+                await users_col.update_one(
+                    {"_id": int(target.id), "low_balance_since": None},
+                    {"$set": {"low_balance_since": datetime.now(timezone.utc)}},
+                )
+        except Exception as e:
+            print(f"[ROB RECOVERY TIMER ERROR] {type(e).__name__}: {e}", flush=True)
+
+    # ✅ Success
+    await message.reply(
+        "💸 <b>ʀᴏʙ ꜱᴜᴄᴄᴇꜱꜱ</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ꜱᴛᴏʟᴇɴ</b> — <code>{result.get('gross', amount)}</code> $\n"
+        f"🧾 <b>ᴛᴀx (10%)</b> — <code>{result.get('tax', 0)}</code> $\n"
+        f"📥 <b>ʀᴇᴄᴇɪᴠᴇᴅ</b> — <code>{result['amount']}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Wallet ───────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("wallet", prefixes=PREFIXES))
+async def economy_wallet(_, message):
+    await _ensure_from_message(message)
+    if len(message.command or []) != 2:
+        doc = await get_user(message.from_user.id)
+        total = int(doc.get("coins", 0)) + int(doc.get("wallet", 0))
+        maximum = int(total * 0.30)
+        return await message.reply(
+            "🏦 <b>ᴡᴀʟʟᴇᴛ</b>\n\n"
+            f"<blockquote>"
+            f"💰 <b>ʟɪQᴜɪᴅ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+            f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{int(doc.get('wallet', 0))}</code> $\n"
+            f"📦 <b>ᴍᴀx ᴄᴀᴘᴀᴄɪᴛʏ</b> — <code>{maximum}</code> $"
+            f"</blockquote>",
+            parse_mode=ParseMode.HTML,
+        )
+    raw = message.command[1]
+    try:
+        amount = int(raw)
+    except ValueError:
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/wallet +300</code> ᴏʀ <code>/wallet -300</code>", parse_mode=ParseMode.HTML)
+    if amount == 0:
+        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴢᴇʀᴏ ɴᴀʜɪ.</b>")
+    result = (
+        await deposit_wallet(message.from_user.id, amount)
+        if amount > 0
+        else await withdraw_wallet(message.from_user.id, abs(amount))
+    )
+    if not result["ok"]:
+        if result["reason"] == "wallet_limit":
+            return await message.reply(f"❌ <b>ᴡᴀʟʟᴇᴛ ʟɪᴍɪᴛ ʀᴇᴀᴄʜᴇᴅ.</b>\n<i>ᴍᴀx — <code>{result['maximum']}</code> $</i>", parse_mode=ParseMode.HTML)
+        if result["reason"] == "insufficient":
+            return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ.</b>")
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴡᴀʟʟᴇᴛ ᴏᴘᴇʀᴀᴛɪᴏɴ.</b>")
+    await message.reply(
+        "🏦 <b>ᴡᴀʟʟᴇᴛ ᴜᴘᴅᴀᴛᴇᴅ</b>\n\n"
+        f"<blockquote>"
+        f"💰 <b>ʟɪQᴜɪᴅ</b> — <code>{result['coins']}</code> $\n"
+        f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{result['wallet']}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Give ─────────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("give", prefixes=PREFIXES))
+async def economy_give(_, message):
+    await _ensure_from_message(message)
+    target = _reply_target(message)
+    if not target:
+        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ʀᴇᴄɪᴘɪᴇɴᴛ.</b>\n<i>ᴜꜱᴀɢᴇ — <code>/give &lt;amount&gt;</code></i>", parse_mode=ParseMode.HTML)
+
+    if target.is_bot and int(target.id) != ELARA_BOT_ID:
+        return await message.reply(
+            "🤖 <b>ʏᴏᴜ ᴄᴀɴ'ᴛ ᴛʀᴀɴꜱꜰᴇʀ ᴛᴏ ᴀ ʙᴏᴛ.</b>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if len(message.command or []) != 2:
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/give &lt;amount&gt;</code>", parse_mode=ParseMode.HTML)
+    try:
+        amount = int(message.command[1])
+    except ValueError:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
+
+    # ✅ Ensure recipient exists
+    await ensure_user(target)
+
+    result = await transfer(message.from_user.id, target.id, amount)
+    if not result["ok"]:
+        return await message.reply({
+            "self": "❌ ᴋʜᴜᴅ ᴋᴏ ɴᴀʜɪ ᴅᴇ ꜱᴀᴋᴛᴇ.",
+            "invalid_amount": "❌ ᴀᴍᴏᴜɴᴛ 0 ꜱᴇ ʙᴀᴅᴀ.",
+            "insufficient": "❌ ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʟɪQᴜɪᴅ.",
+            "transaction_unavailable": "❌ ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.",
+        }.get(result.get("reason"), "❌ <b>ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
+    await message.reply(
+        "💸 <b>ᴛʀᴀɴꜱꜰᴇʀ ᴄᴏᴍᴘʟᴇᴛᴇ</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴛᴏ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ꜱᴇɴᴛ</b> — <code>{result['gross']}</code> $\n"
+        f"🧾 <b>ᴛᴀx</b> — <code>{result['tax']}</code> $\n"
+        f"📥 <b>ʀᴇᴄᴇɪᴠᴇᴅ</b> — <code>{result['net']}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Protect ──────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("protect", prefixes=PREFIXES))
+async def economy_protect(_, message):
+    await _ensure_from_message(message)
+    if len(message.command or []) != 2 or message.command[1].lower() != "1d":
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/protect 1d</code>", parse_mode=ParseMode.HTML)
+    result = await protect_user(message.from_user.id)
+    if not result["ok"]:
+        if result["reason"] == "already_protected":
+            return await message.reply("🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴀᴄᴛɪᴠᴇ.</b>")
+        if result["reason"] == "insufficient":
+            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
+        return await message.reply("❌ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.</b>")
+
+    until = result["until"].astimezone(timezone.utc).strftime("%d %b %Y, %I:%M %p")
+    dm_text = (
+        "🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴀᴛᴇᴅ</b>\n\n"
+        f"<blockquote>"
+        f"💰 <b>ᴄᴏꜱᴛ</b> — <code>500</code> $\n"
+        f"⏳ <b>ᴇxᴘɪʀᴇꜱ</b> — <code>{until}</code>\n"
+        f"🔒 <b>ᴘʀᴏᴛᴇᴄᴛᴇᴅ ꜰʀᴏᴍ</b> — /rob & /kill"
+        f"</blockquote>"
+    )
+    try:
+        await app.send_message(message.from_user.id, dm_text, parse_mode=ParseMode.HTML)
+        dm_note = "ᴅᴇᴛᴀɪʟꜱ ꜱᴇɴᴛ ɪɴ ᴅᴍ."
+    except Exception:
+        dm_note = "ᴅᴍ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ."
+    await message.reply(f"🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴀᴛᴇᴅ.</b>\n<i>{dm_note}</i>", parse_mode=ParseMode.HTML)
+
+
+# ─── Check ────────────────────────────────────────────────────────────────────
+@app.on_message(filters.command("check", prefixes=PREFIXES))
+async def economy_check(_, message):
+    await _ensure_from_message(message)
+    target = None
+    if message.chat.type == ChatType.PRIVATE:
+        if len(message.command or []) != 2:
+            return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/check @username</code> ᴏʀ <code>/check user_id</code>", parse_mode=ParseMode.HTML)
+        target = await _resolve_private_target(message, message.command[1])
     else:
-        if user.get("low_balance_since"):
-            updates["low_balance_since"] = None
+        target = _reply_target(message)
+        if len(message.command or []) > 1:
+            return await message.reply("❌ <b>ɪɴ ɢʀᴏᴜᴘꜱ ʀᴇᴘʟʏ ᴏɴʟʏ.</b>")
+    if not target:
+        return await message.reply("❌ <b>ᴛᴀʀɢᴇᴛ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>")
+    if target.is_bot:
+        return await message.reply("🤖 <b>ʙᴏᴛꜱ ᴄᴀɴɴᴏᴛ ʙᴇ ᴄʜᴇᴄᴋᴇᴅ.</b>")
+    if target.id == message.from_user.id:
+        return await message.reply("❌ <b>ᴋʜᴜᴅ ᴋᴏ ᴄʜᴇᴄᴋ ɴᴀʜɪ.</b>")
 
-    if updates:
-        updates["updated_at"] = now
-        await col.update_one({"_id": int(user_id)}, {"$set": updates})
+    # ✅ Ensure target exists
+    await ensure_user(target)
 
-        if revived:
-            try:
-                await log_transaction(user_id, "auto_revive", 0,
-                                      meta={"reason": f"{AUTO_REVIVE_HOURS}h auto-revive"})
-            except Exception:
-                pass
-        if topped_up:
-            try:
-                await log_transaction(user_id, "min_balance_topup", topped_up,
-                                      meta={"reason": f"balance < {MIN_BALANCE}"})
-            except Exception:
-                pass
+    result = await check_user(message.from_user.id, target.id)
+    if not result["ok"]:
+        if result["reason"] == "insufficient":
+            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
+        return await message.reply("❌ <b>ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
-    return {"revived": revived, "topped_up": topped_up}
+    doc = result["target"]
+    protected = "🟢 ᴀᴄᴛɪᴠᴇ" if result["protected"] else "🔴 ɪɴᴀᴄᴛɪᴠᴇ"
 
+    protection_line = ""
+    if result["protected"]:
+        secs = int(result.get("protection_remaining", 0))
+        if secs > 0:
+            protection_line = f"\n⏳ <b>ᴇxᴘɪʀᴇꜱ ɪɴ</b> — <code>{_format_remaining(secs)}</code>"
 
-async def run_auto_revive_sweep() -> dict:
-    """Background sweep — sab users check karo, jinko 6h ho gaye unko apply karo.
-    Returns: {"revived": N, "topped_up": M, "scanned": K}
-    """
-    col = users_collection()
-    if col is None:
-        return {"revived": 0, "topped_up": 0, "scanned": 0}
-
-    now = now_utc()
-    revive_cutoff = now - timedelta(hours=AUTO_REVIVE_HOURS)
-    balance_cutoff = now - timedelta(hours=MIN_BALANCE_TOPUP_HOURS)
-
-    revived_count = 0
-    topped_count = 0
-    scanned = 0
-
-    # ── Revive dead users whose 6h is up ──
+    details = (
+        f"🔎 <b>ᴄʜᴇᴄᴋ — {_esc(_name(target))}</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ᴇᴅᴏʟʟᴇʀꜱ</b> — <code>{int(doc.get('coins', 0))}</code> $\n"
+        f"🔐 <b>ᴡᴀʟʟᴇᴛ</b> — <code>{int(doc.get('wallet', 0))}</code> $\n"
+        f"💠 <b>ʟᴇᴠᴇʟ</b> — <code>{int(doc.get('level', 1))}</code>\n"
+        f"⚔️ <b>ᴋɪʟʟꜱ</b> — <code>{int(doc.get('kills', 0))}</code>\n"
+        f"🔓 <b>ꜱᴛᴀᴛᴜꜱ</b> — {_esc(doc.get('status', 'alive')).upper()}\n"
+        f"🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ</b> — {protected}"
+        f"{protection_line}"
+        f"</blockquote>"
+    )
     try:
-        cursor = col.find({
-            "status": "dead",
-            "dead_since": {"$lte": revive_cutoff},
-        }, {"_id": 1})
+        await app.send_message(message.from_user.id, details, parse_mode=ParseMode.HTML)
+        if message.chat.type != ChatType.PRIVATE:
+            return await message.reply(
+                "🔎 <b>ᴄʜᴇᴄᴋ ᴅᴇᴛᴀɪʟꜱ ꜱᴇɴᴛ ɪɴ ᴅᴍ.</b>\n\n"
+                f"<blockquote>💰 <b>ᴄʜᴀʀɢᴇᴅ</b> — <code>500</code> $</blockquote>",
+                parse_mode=ParseMode.HTML,
+            )
+    except Exception:
+        return await message.reply(
+            "❌ <b>ᴅᴍ ɴᴀʜɪ ʙʜᴇᴊ ꜱᴀᴋᴀ.</b>\n"
+            "<i>ᴘʟᴇᴀꜱᴇ ꜱᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ ɪɴ ᴅᴍ ꜰɪʀꜱᴛ.</i>",
+            parse_mode=ParseMode.HTML,
+        )
 
-        async for doc in cursor:
-            uid = int(doc["_id"])
-            result = await check_and_apply_auto_revive(uid)
-            scanned += 1
-            if result.get("revived"):
-                revived_count += 1
-            if result.get("topped_up", 0) > 0:
-                topped_count += 1
-    except Exception as e:
-        print(f"[AUTO-REVIVE] dead scan failed: {type(e).__name__}: {e}", flush=True)
 
-    # ── Top-up users below min balance whose 6h is up ──
+# ─── Set Custom Emoji ─────────────────────────────────────────────────────────
+@app.on_message(filters.command(["setemoji", "set_emoji"], prefixes=PREFIXES))
+async def economy_setemoji(_, message):
+    await _ensure_from_message(message)
+    if len(message.command or []) != 2:
+        return await message.reply(
+            "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/setemoji 😎</code>\n\n"
+            f"<i>ꜰᴇᴇ — <code>{SET_EMOJI_FEE}</code> $</i>",
+            parse_mode=ParseMode.HTML,
+        )
+    emoji = message.command[1].strip()
+    if not emoji or len(emoji) > 8:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴇᴍᴏᴊɪ.</b>")
+
+    user = await get_user(message.from_user.id)
+    if user is None:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    if int(user.get("coins", 0)) < SET_EMOJI_FEE:
+        return await message.reply(
+            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴇᴅᴏʟʟᴇʀꜱ.</b>\n"
+            f"<i>ꜰᴇᴇ — <code>{SET_EMOJI_FEE}</code> $</i>\n"
+            f"<i>ʏᴏᴜʀ ʙᴀʟᴀɴᴄᴇ — <code>{int(user.get('coins', 0))}</code> $</i>",
+            parse_mode=ParseMode.HTML,
+        )
+
+    if db is None:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+
+    users_col = db["users"]
+    result = await users_col.update_one(
+        {"_id": message.from_user.id, "coins": {"$gte": SET_EMOJI_FEE}},
+        {"$inc": {"coins": -SET_EMOJI_FEE}, "$set": {"custom_emoji": emoji}},
+    )
+    if result.modified_count != 1:
+        return await message.reply("❌ <b>ꜰᴀɪʟᴇᴅ ᴛᴏ ꜱᴇᴛ ᴇᴍᴏᴊɪ.</b>")
+
+    await users_col.update_one(
+        {"_id": ELARA_BOT_ID},
+        {"$inc": {"coins": SET_EMOJI_FEE}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+
+    new_balance = int(user.get("coins", 0)) - SET_EMOJI_FEE
+    await message.reply(
+        f"{emoji} <b>ᴄᴜꜱᴛᴏᴍ ᴇᴍᴏᴊɪ ꜱᴇᴛ</b>\n\n"
+        f"<blockquote>"
+        f"✨ <b>ᴇᴍᴏᴊɪ</b> — {emoji}\n"
+        f"💰 <b>ꜰᴇᴇ</b> — <code>{SET_EMOJI_FEE}</code> $\n"
+        f"💳 <b>ɴᴇᴡ ʙᴀʟᴀɴᴄᴇ</b> — <code>{new_balance}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+# ─── Top Rich: Global / Group ──────────────────────────────────────────────────
+def _format_toprich(rows, mode_title):
+    if not rows:
+        return f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\n\n❌ ɴᴏ ᴅᴀᴛᴀ ꜰᴏᴜɴᴅ."
+
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    lines = [f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\n"]
+
+    for i, doc in enumerate(rows, 1):
+        rank = medals.get(i, f"{i}.")
+        name = doc.get("first_name") or doc.get("username") or "Unknown"
+        name = _esc(name)
+        coins = int(doc.get("coins", 0))
+        wallet = int(doc.get("wallet", 0))
+        # Global top_rich() may return a pre-calculated wealth field.
+        wealth = int(doc.get("wealth", coins + wallet))
+        emoji = _esc(doc.get("custom_emoji") or "👤")
+        lines.append(f"{rank} {emoji} <b>{name}</b> — <code>{wealth:,}</code> 💰")
+
+    return "\n".join(lines)
+
+
+async def _fetch_group_toprich(chat_id, limit=10):
+    """Fetch group members and rank their stored wealth."""
     try:
-        cursor = col.find({
-            "coins": {"$lt": MIN_BALANCE},
-            "low_balance_since": {"$lte": balance_cutoff},
-        }, {"_id": 1})
+        if db is None:
+            return []
 
-        async for doc in cursor:
-            uid = int(doc["_id"])
-            result = await check_and_apply_auto_revive(uid)
-            scanned += 1
-            if result.get("topped_up", 0) > 0:
-                topped_count += 1
-            if result.get("revived"):
-                revived_count += 1
+        user_ids = []
+        async for member in app.get_chat_members(chat_id, limit=500):
+            if member.user and not member.user.is_bot:
+                user_ids.append(member.user.id)
+
+        if not user_ids:
+            return []
+
+        pipeline = [
+            {"$match": {"_id": {"$in": user_ids}}},
+            {"$project": {
+                "_id": 1,
+                "username": 1,
+                "first_name": 1,
+                "coins": {"$ifNull": ["$coins", 0]},
+                "wallet": {"$ifNull": ["$wallet", 0]},
+                "custom_emoji": {"$ifNull": ["$custom_emoji", "👤"]},
+            }},
+            {"$set": {"wealth": {"$add": ["$coins", "$wallet"]}}},
+            {"$sort": {"wealth": -1, "_id": 1}},
+            {"$limit": limit},
+        ]
+        return await db["users"].aggregate(pipeline).to_list(length=limit)
     except Exception as e:
-        print(f"[AUTO-REVIVE] balance scan failed: {type(e).__name__}: {e}", flush=True)
+        print(f"[TOPRICH GROUP ERROR] {type(e).__name__}: {e}", flush=True)
+        return []
 
-    return {
-        "revived": revived_count,
-        "topped_up": topped_count,
-        "scanned": scanned,
-    }
+
+@app.on_message(filters.command("toprich", prefixes=PREFIXES))
+async def economy_toprich(_, message):
+    await _ensure_from_message(message)
+    rows = await top_rich(10)
+    text = _format_toprich(rows, "ɢʟᴏʙᴀʟ 🌍")
+
+    markup = InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            "🔄 Switch to Group",
+            callback_data=f"tr:group:{message.chat.id}",
+            style=enums.ButtonStyle.PRIMARY,
+        )]
+    ])
+    await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+
+
+@app.on_callback_query(filters.regex(r"^tr:"))
+async def cb_toprich_switch(_, q):
+    try:
+        parts = q.data.split(":")
+        if len(parts) != 3:
+            return await q.answer("Invalid button.", show_alert=True)
+
+        mode = parts[1]
+        chat_id = int(parts[2])
+
+        if mode == "global":
+            rows = await top_rich(10)
+            text = _format_toprich(rows, "ɢʟᴏʙᴀʟ 🌍")
+            button = InlineKeyboardButton(
+                "🔄 Switch to Group",
+                callback_data=f"tr:group:{chat_id}",
+                style=enums.ButtonStyle.PRIMARY,
+            )
+        elif mode == "group":
+            rows = await _fetch_group_toprich(chat_id, 10)
+            text = _format_toprich(rows, "ɢʀᴏᴜᴘ 👥")
+            button = InlineKeyboardButton(
+                "🔄 Switch to Global",
+                callback_data=f"tr:global:{chat_id}",
+                style=enums.ButtonStyle.PRIMARY,
+            )
+        else:
+            return await q.answer("Invalid mode.", show_alert=True)
+
+        markup = InlineKeyboardMarkup([[button]])
+        await q.message.edit_text(
+            text,
+            parse_mode=ParseMode.HTML,
+            reply_markup=markup,
+        )
+        await q.answer()
+    except Exception as e:
+        print(f"[TOPRICH CALLBACK ERROR] {type(e).__name__}: {e}", flush=True)
+        try:
+            await q.answer("Unable to switch leaderboard.", show_alert=True)
+        except Exception:
+            pass
+
+
+# ─── Top Killers ──────────────────────────────────────────────────────────────
+@app.on_message(filters.command("topkillers", prefixes=PREFIXES))
+async def economy_topkillers(_, message):
+    await _ensure_from_message(message)
+    rows = await top_killers(10)
+    if not rows:
+        return await message.reply("❌ <b>ɴᴏ ᴇᴄᴏɴᴏᴍʏ ᴜꜱᴇʀꜱ.</b>")
+    lines = ["⚔️ <b>ɢʟᴏʙᴀʟ ᴛᴏᴘ 10 ᴋɪʟʟᴇʀꜱ</b>\n"]
+    for i, row in enumerate(rows, 1):
+        name = row.get("first_name") or row.get("username") or str(row["_id"])
+        emoji = row.get("custom_emoji") or "👤"
+        kills = int(row.get("kills", 0))
+        lines.append(f"{i}. {emoji} <b>{_esc(name)}</b> — <code>{kills}</code> ⚔️")
+    lines.append("\n<blockquote><i>ᴜꜱᴇ <code>/kill</code> ᴛᴏ ᴄʟɪᴍʙ ᴛʜᴇ ʀᴀɴᴋꜱ.</i></blockquote>")
+    await message.reply("\n".join(lines), parse_mode=ParseMode.HTML)
+
+
+# ─── Owner: Add/Remove Coins ──────────────────────────────────────────────────
+@app.on_message(filters.command(["addcoins", "add_edollers"], prefixes=PREFIXES))
+async def economy_addcoins(_, message):
+    if not await _is_owner(message):
+        return
+    target = _reply_target(message)
+    if not target:
+        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ.</b>\n<i>ᴜꜱᴀɢᴇ — <code>/addcoins 500</code></i>", parse_mode=ParseMode.HTML)
+    if len(message.command or []) != 2:
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/addcoins 500</code>", parse_mode=ParseMode.HTML)
+    try:
+        amount = int(message.command[1])
+    except ValueError:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
+    if amount <= 0:
+        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
+    if db is None:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+    await ensure_user(target)
+    users_col = db["users"]
+    await users_col.update_one(
+        {"_id": target.id},
+        {"$inc": {"coins": amount}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+        upsert=True,
+    )
+    await message.reply(
+        f"✅ <b>ᴀᴅᴅᴇᴅ</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>+{amount}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
+
+
+@app.on_message(filters.command(["removecoins", "remove_edollers"], prefixes=PREFIXES))
+async def economy_removecoins(_, message):
+    if not await _is_owner(message):
+        return
+    target = _reply_target(message)
+    if not target:
+        return await message.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ.</b>\n<i>ᴜꜱᴀɢᴇ — <code>/removecoins 500</code></i>", parse_mode=ParseMode.HTML)
+    if len(message.command or []) != 2:
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/removecoins 500</code>", parse_mode=ParseMode.HTML)
+    try:
+        amount = int(message.command[1])
+    except ValueError:
+        return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
+    if amount <= 0:
+        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
+    if db is None:
+        return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+    users_col = db["users"]
+    result = await users_col.update_one(
+        {"_id": target.id, "coins": {"$gte": amount}},
+        {"$inc": {"coins": -amount}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+    )
+    if result.modified_count != 1:
+        return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴏʀ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>")
+    await message.reply(
+        f"✅ <b>ʀᴇᴍᴏᴠᴇᴅ</b>\n\n"
+        f"<blockquote>"
+        f"👤 <b>ᴜꜱᴇʀ</b> — {_mention(target.id, _name(target))}\n"
+        f"💰 <b>ᴀᴍᴏᴜɴᴛ</b> — <code>-{amount}</code> $"
+        f"</blockquote>",
+        parse_mode=ParseMode.HTML,
+    )
