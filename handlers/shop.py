@@ -43,18 +43,40 @@ async def get_item(query, enabled=True):
     col = shop_col()
     if col is None:
         return None
-    query = str(query).strip()
+    
+    query = str(query).strip().casefold()
     base_filter = ({"$or": [{"enabled": True}, {"enabled": {"$exists": False}}]} if enabled else {})
+    
+    # 1. Try exact ID match
     item = await col.find_one({**base_filter, "item_id": query})
     if item:
         return item
+    
+    # 2. Try exact name match (case-insensitive)
     items = await col.find(base_filter).to_list(length=500)
-    lowered = query.casefold()
     for item in items:
-        if str(item.get("name", "")).casefold() == lowered:
+        if str(item.get("name", "")).casefold() == query:
             return item
-    matches = [item for item in items if lowered and lowered in str(item.get("name", "")).casefold()]
+            
+    # 3. Try partial name match (supports "chocolate" matching "Chocolates 🍫")
+    matches = [item for item in items if query and query in str(item.get("name", "")).casefold()]
     return matches[0] if len(matches) == 1 else None
+
+
+async def parse_item_and_quantity(raw_query, enabled=True):
+    """Safely parses item name and quantity, avoiding issues with items ending in numbers."""
+    raw_query = raw_query.strip()
+    item = await get_item(raw_query, enabled)
+    quantity = 1
+    
+    if not item:
+        # Fallback to splitting the last word as quantity
+        parts = raw_query.rsplit(maxsplit=1)
+        if len(parts) == 2 and parts[1].isdigit():
+            item = await get_item(parts[0], enabled)
+            quantity = int(parts[1])
+            
+    return item, quantity
 
 
 def is_gift_enabled(item):
@@ -97,7 +119,7 @@ async def charge_buyer(user_id, total):
 
 async def buy_item(user_id, item, quantity):
     quantity = int(quantity)
-    price = int(item.get("price", 0))
+    price = int(item.get("price", 0) or 0)
     stock = int(item.get("stock", -1))
     if quantity < 1 or quantity > 100:
         return False, "Quantity must be between 1 and 100."
@@ -108,10 +130,13 @@ async def buy_item(user_id, item, quantity):
 
     col = shop_col()
     if stock >= 0:
-        result = await col.update_one(
-            {"item_id": item["item_id"], "enabled": True, "stock": {"$gte": quantity}},
-            {"$inc": {"stock": -quantity}},
-        )
+        # FIX: Allow legacy items without 'enabled' field to be purchased
+        stock_filter = {
+            "item_id": item["item_id"],
+            "$or": [{"enabled": True}, {"enabled": {"$exists": False}}],
+            "stock": {"$gte": quantity}
+        }
+        result = await col.update_one(stock_filter, {"$inc": {"stock": -quantity}})
         if result.modified_count != 1:
             return False, "Stock just ran out. Please try again."
 
@@ -121,7 +146,15 @@ async def buy_item(user_id, item, quantity):
             await col.update_one({"item_id": item["item_id"]}, {"$inc": {"stock": quantity}})
         return False, "Insufficient coins or user account not found."
 
-    await add_inventory(user_id, item, quantity)
+    try:
+        await add_inventory(user_id, item, quantity)
+    except Exception:
+        # FIX: Rollback if inventory insert fails
+        await users().update_one({"_id": int(user_id)}, {"$inc": {"coins": total}})
+        if stock >= 0:
+            await col.update_one({"item_id": item["item_id"]}, {"$inc": {"stock": quantity}})
+        return False, "Inventory database error. Coins refunded."
+
     await users().update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": total}}, upsert=True)
     return True, total
 
@@ -157,6 +190,7 @@ async def direct_gift(message, target, item, quantity=1):
         "item_id": item["item_id"],
         "quantity": {"$gte": quantity},
     })
+    
     deducted = None
     if owned:
         moved = await inv.update_one(
@@ -171,10 +205,21 @@ async def direct_gift(message, target, item, quantity=1):
         if not success:
             return await message.reply(f"❌ {esc(result)}")
         deducted = int(result)
-        await inv.update_one(
+        
+        # FIX: Check modified_count here to prevent duplication
+        moved = await inv.update_one(
             {"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$gte": quantity}},
             {"$inc": {"quantity": -quantity}},
         )
+        if moved.modified_count != 1:
+            # Rollback the purchase
+            await users().update_one({"_id": message.from_user.id}, {"$inc": {"coins": deducted}})
+            await users().update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": -deducted}})
+            await inv.delete_one({"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$lte": 0}})
+            if int(item.get("stock", -1)) >= 0:
+                await shop_col().update_one({"item_id": item["item_id"]}, {"$inc": {"stock": quantity}})
+            return await message.reply("❌ Failed to allocate item for gifting. Purchase refunded.")
+            
         await inv.delete_one({"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$lte": 0}})
 
     await inv.update_one(
@@ -192,17 +237,22 @@ async def direct_gift(message, target, item, quantity=1):
 
 
 def make_shop_table(items):
-    # Keep the marketplace focused on the four requested columns.
-    header = f"{'ID':<10} {'NAME':<22} {'PRICE':>12} {'STOCK':>8}"
-    separator = "─" * 55
+    # Updated Shop UI to match requested layout: ID | NAME | PRICE | STOCK
+    header = f"{'ID':<10} │ {'NAME':<20} │ {'PRICE':>10} │ {'STOCK':>6}"
+    separator = "─" * 54
     rows = [header, separator]
+    
     for item in items:
         item_id = str(item.get("item_id", ""))[:10]
-        name = str(item.get("name", item_id)).replace("\n", " ")[:22]
-        price = f"{int(item.get('price', 0)):,}"
+        name = str(item.get("name", item_id)).replace("\n", " ")[:20]
+        price_val = int(item.get("price", 0) or 0)
+        price = f"{price_val:,}"
         stock = int(item.get("stock", -1))
         stock_text = "∞" if stock < 0 else str(stock)
-        rows.append(f"{item_id:<10} {name:<22} {price:>12} {stock_text:>8}")
+        
+        # Using simple | separators for clean alignment
+        rows.append(f"{item_id:<10} │ {name:<20} │ {price:>10} │ {stock_text:>6}")
+        
     return "<pre>" + esc("\n".join(rows)) + "</pre>"
 
 
@@ -211,19 +261,25 @@ async def market_shop(_, message):
     col = shop_col()
     if col is None:
         return await message.reply("❌ Marketplace database unavailable.")
+    
     items = await col.find({"$or": [{"enabled": True}, {"enabled": {"$exists": False}}]}).sort("item_id", 1).to_list(length=100)
+    
+    if not items:
+        caption = "🏬 <b>ELARA MARKETPLACE</b>\n\nNo items are available right now."
+    else:
+        page_text = f"📊 <b>{len(items)} result(s) · Page 1/1</b>\n\n{make_shop_table(items)}"
+        page_text += "\n\n💡 <b>Purchase:</b> <code>/buy ID or Name [quantity]</code>"
+        page_text += "\n🎁 <b>Gift:</b> Reply to a user's message with <code>/gift ID or Name [quantity]</code>"
+        caption = page_text
+
     if BANNER.exists():
         try:
-            await message.reply_photo(str(BANNER), caption="🏬 <b>ELARA MARKETPLACE</b>", parse_mode=ParseMode.HTML)
+            await message.reply_photo(str(BANNER), caption=caption, parse_mode=ParseMode.HTML)
         except Exception as error:
             print(f"[market-banner] {type(error).__name__}: {error}", flush=True)
-    if not items:
-        return await message.reply("🏬 <b>ELARA MARKETPLACE</b>\n\nNo items are available right now.", parse_mode=ParseMode.HTML)
-
-    page_text = f"📊 <b>{len(items)} result(s) · Page 1/1</b>\n\n{make_shop_table(items)}"
-    page_text += "\n\n💡 <b>Purchase:</b> <code>/buy ID or Name [quantity]</code>"
-    page_text += "\n🎁 <b>Gift:</b> Reply to a user's message with <code>/gift ID or Name [quantity]</code>"
-    await message.reply(page_text, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+            await message.reply(caption, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+    else:
+        await message.reply(caption, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
 
 
 @app.on_message(filters.command("buy", prefixes=P))
@@ -233,11 +289,10 @@ async def market_buy(_, message):
     args = (message.text or "").split(maxsplit=1)
     if len(args) < 2:
         return await message.reply("Usage: <code>/buy ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
-    parts = args[1].rsplit(maxsplit=1)
-    quantity, query = 1, args[1]
-    if len(parts) == 2 and parts[1].isdigit():
-        query, quantity = parts[0], int(parts[1])
-    item = await get_item(query)
+    
+    # FIX: Use robust parser
+    item, quantity = await parse_item_and_quantity(args[1])
+    
     if not item:
         return await message.reply("❌ Item ID or name not found, or the name is ambiguous.")
     await ensure_user(message)
@@ -279,14 +334,14 @@ async def market_gift(_, message):
         return await message.reply("Reply to the receiver's message with /gift ID or Name [quantity].")
     if not message.from_user or target.is_bot or target.id == message.from_user.id:
         return await message.reply("❌ Invalid receiver.")
+    
     args = (message.text or "").split(maxsplit=1)
     if len(args) < 2:
         return await message.reply("Usage: <code>/gift ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
-    parts = args[1].rsplit(maxsplit=1)
-    quantity, query = 1, args[1]
-    if len(parts) == 2 and parts[1].isdigit():
-        query, quantity = parts[0], int(parts[1])
-    item = await get_item(query)
+    
+    # FIX: Use robust parser
+    item, quantity = await parse_item_and_quantity(args[1])
+    
     if not item:
         return await message.reply("❌ Item not found.")
     if not is_gift_enabled(item):
@@ -302,26 +357,31 @@ async def market_sell(_, message):
     args = (message.text or "").split(maxsplit=1)
     if len(args) < 2:
         return await message.reply("Usage: <code>/sell ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
-    parts = args[1].rsplit(maxsplit=1)
-    quantity, query = 1, args[1]
-    if len(parts) == 2 and parts[1].isdigit():
-        query, quantity = parts[0], int(parts[1])
-    if quantity < 1:
-        return await message.reply("❌ Quantity must be at least 1.")
-    item = await get_item(query, enabled=False)
+    
+    # FIX: Use robust parser
+    item, quantity = await parse_item_and_quantity(args[1], enabled=False)
+    
     if not item:
         return await message.reply("❌ Item not found.")
+    if quantity < 1:
+        return await message.reply("❌ Quantity must be at least 1.")
+        
     inventory = inv_col()
     if inventory is None:
         return await message.reply("❌ Inventory database unavailable.")
+        
     condition = {"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$gte": quantity}}
     result = await inventory.update_one(condition, {"$inc": {"quantity": -quantity}})
     if result.modified_count != 1:
         return await message.reply("❌ You do not have that many of this item.")
+        
     await inventory.delete_one({"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$lte": 0}})
+    
     gross = int(item.get("price", 0)) * quantity
-    refund = int(gross * 0.80)
+    # FIX: Integer math for refund
+    refund = (gross * 80) // 100
     tax = gross - refund
+    
     await users().update_one({"_id": message.from_user.id}, {"$inc": {"coins": refund}}, upsert=True)
     await users().update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": tax}}, upsert=True)
     await message.reply(
@@ -346,11 +406,19 @@ async def market_additem(_, message):
         return await message.reply("❌ Price and stock must be numbers.")
     if price <= 0 or stock < -1:
         return await message.reply("❌ Price must be positive; stock must be -1 (unlimited) or 0+.")
+        
     item_id, name = args[1], args[4].strip()
     gift = False
-    if name.casefold().endswith(" gift"):
-        name = name[:-5].strip()
+    
+    # FIX: Only strip "gift" if it's the exact last word
+    parts = name.rsplit(maxsplit=1)
+    if len(parts) == 2 and parts[1].casefold() == "gift":
+        name = parts[0].strip()
         gift = True
+    elif len(parts) == 1 and parts[0].casefold() == "gift":
+        # Handles case where name is just "gift"
+        return await message.reply("❌ Item name is required.")
+        
     if not name:
         return await message.reply("❌ Item name is required.")
 
@@ -366,13 +434,20 @@ async def market_additem(_, message):
 
     collection = shop_col()
     now = NOW()
+    
+    # FIX: Preserve old media if no new media is provided
+    set_data = {
+        "item_id": item_id, "name": name, "price": price, "stock": stock,
+        "gift": gift, "gift_enabled": gift, "enabled": True,
+        "updated_at": now,
+    }
+    if file_id:
+        set_data["media_file_id"] = file_id
+        set_data["media_type"] = media_type
+        
     await collection.update_one(
         {"item_id": item_id},
-        {"$set": {
-            "item_id": item_id, "name": name, "price": price, "stock": stock,
-            "gift": gift, "gift_enabled": gift, "enabled": True,
-            "media_file_id": file_id, "media_type": media_type, "updated_at": now,
-        }, "$setOnInsert": {"created_at": now}},
+        {"$set": set_data, "$setOnInsert": {"created_at": now}},
         upsert=True,
     )
     await message.reply(
@@ -391,6 +466,10 @@ async def market_stock(_, message):
         stock = int(message.command[2])
     except ValueError:
         return await message.reply("Stock must be a number.")
+    # FIX: Validate stock bounds
+    if stock < -1:
+        return await message.reply("❌ Stock must be -1 (unlimited) or 0+.")
+        
     result = await shop_col().update_one({"item_id": message.command[1]}, {"$set": {"stock": stock}})
     await message.reply("✅ Stock updated." if result.matched_count else "❌ Item not found.")
 
