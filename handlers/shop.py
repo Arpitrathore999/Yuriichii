@@ -130,7 +130,7 @@ async def buy_item(user_id, item, quantity):
 
     col = shop_col()
     if stock >= 0:
-        # FIX: Allow legacy items without 'enabled' field to be purchased
+        # Allow legacy items without 'enabled' field to be purchased
         stock_filter = {
             "item_id": item["item_id"],
             "$or": [{"enabled": True}, {"enabled": {"$exists": False}}],
@@ -149,7 +149,7 @@ async def buy_item(user_id, item, quantity):
     try:
         await add_inventory(user_id, item, quantity)
     except Exception:
-        # FIX: Rollback if inventory insert fails
+        # Rollback if inventory insert fails
         await users().update_one({"_id": int(user_id)}, {"$inc": {"coins": total}})
         if stock >= 0:
             await col.update_one({"item_id": item["item_id"]}, {"$inc": {"stock": quantity}})
@@ -206,7 +206,7 @@ async def direct_gift(message, target, item, quantity=1):
             return await message.reply(f"❌ {esc(result)}")
         deducted = int(result)
         
-        # FIX: Check modified_count here to prevent duplication
+        # Check modified_count here to prevent duplication
         moved = await inv.update_one(
             {"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$gte": quantity}},
             {"$inc": {"quantity": -quantity}},
@@ -250,7 +250,6 @@ def make_shop_table(items):
         stock = int(item.get("stock", -1))
         stock_text = "∞" if stock < 0 else str(stock)
         
-        # Using simple | separators for clean alignment
         rows.append(f"{item_id:<10} │ {name:<20} │ {price:>10} │ {stock_text:>6}")
         
     return "<pre>" + esc("\n".join(rows)) + "</pre>"
@@ -277,9 +276,9 @@ async def market_shop(_, message):
             await message.reply_photo(str(BANNER), caption=caption, parse_mode=ParseMode.HTML)
         except Exception as error:
             print(f"[market-banner] {type(error).__name__}: {error}", flush=True)
-            await message.reply(caption, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+            await message.reply(caption, parse_mode=ParseMode.HTML)
     else:
-        await message.reply(caption, parse_mode=ParseMode.HTML, disable_web_page_preview=True)
+        await message.reply(caption, parse_mode=ParseMode.HTML)
 
 
 @app.on_message(filters.command("buy", prefixes=P))
@@ -290,7 +289,6 @@ async def market_buy(_, message):
     if len(args) < 2:
         return await message.reply("Usage: <code>/buy ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
     
-    # FIX: Use robust parser
     item, quantity = await parse_item_and_quantity(args[1])
     
     if not item:
@@ -339,7 +337,6 @@ async def market_gift(_, message):
     if len(args) < 2:
         return await message.reply("Usage: <code>/gift ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
     
-    # FIX: Use robust parser
     item, quantity = await parse_item_and_quantity(args[1])
     
     if not item:
@@ -358,7 +355,6 @@ async def market_sell(_, message):
     if len(args) < 2:
         return await message.reply("Usage: <code>/sell ID or Name [quantity]</code>", parse_mode=ParseMode.HTML)
     
-    # FIX: Use robust parser
     item, quantity = await parse_item_and_quantity(args[1], enabled=False)
     
     if not item:
@@ -378,7 +374,6 @@ async def market_sell(_, message):
     await inventory.delete_one({"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$lte": 0}})
     
     gross = int(item.get("price", 0)) * quantity
-    # FIX: Integer math for refund
     refund = (gross * 80) // 100
     tax = gross - refund
     
@@ -410,13 +405,12 @@ async def market_additem(_, message):
     item_id, name = args[1], args[4].strip()
     gift = False
     
-    # FIX: Only strip "gift" if it's the exact last word
+    # Only strip "gift" if it's the exact last word
     parts = name.rsplit(maxsplit=1)
     if len(parts) == 2 and parts[1].casefold() == "gift":
         name = parts[0].strip()
         gift = True
     elif len(parts) == 1 and parts[0].casefold() == "gift":
-        # Handles case where name is just "gift"
         return await message.reply("❌ Item name is required.")
         
     if not name:
@@ -435,7 +429,7 @@ async def market_additem(_, message):
     collection = shop_col()
     now = NOW()
     
-    # FIX: Preserve old media if no new media is provided
+    # Preserve old media if no new media is provided
     set_data = {
         "item_id": item_id, "name": name, "price": price, "stock": stock,
         "gift": gift, "gift_enabled": gift, "enabled": True,
@@ -466,7 +460,6 @@ async def market_stock(_, message):
         stock = int(message.command[2])
     except ValueError:
         return await message.reply("Stock must be a number.")
-    # FIX: Validate stock bounds
     if stock < -1:
         return await message.reply("❌ Stock must be -1 (unlimited) or 0+.")
         
