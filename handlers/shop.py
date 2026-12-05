@@ -206,7 +206,7 @@ def make_shop_table(items):
     return "<pre>" + esc("\n".join(rows)) + "</pre>"
 
 
-@app.on_message(filters.command(["shop", "market"], prefixes=P))
+@app.on_message(filters.command("shop", prefixes=P))
 async def market_shop(_, message):
     col = shop_col()
     if col is None:
@@ -250,7 +250,7 @@ async def market_buy(_, message):
     )
 
 
-@app.on_message(filters.command(["inventory", "inv", "items"], prefixes=P))
+@app.on_message(filters.command(["inventory", "inv"], prefixes=P))
 async def market_inventory(_, message):
     if db is None:
         return await message.reply("❌ Database unavailable.")
@@ -416,3 +416,4 @@ async def market_media(_, message):
         {"$set": {"media_file_id": file_id, "media_type": media_type}},
     )
     await message.reply("✅ Media attached." if result.matched_count else "❌ Item not found.")
+pp
