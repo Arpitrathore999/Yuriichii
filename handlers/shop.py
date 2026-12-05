@@ -44,7 +44,7 @@ async def get_item(query, enabled=True):
     if col is None:
         return None
     query = str(query).strip()
-    base_filter = {"enabled": True} if enabled else {}
+    base_filter = ({"$or": [{"enabled": True}, {"enabled": {"$exists": False}}]} if enabled else {})
     item = await col.find_one({**base_filter, "item_id": query})
     if item:
         return item
@@ -211,7 +211,7 @@ async def market_shop(_, message):
     col = shop_col()
     if col is None:
         return await message.reply("❌ Marketplace database unavailable.")
-    items = await col.find({"enabled": True}).sort("item_id", 1).to_list(length=100)
+    items = await col.find({"$or": [{"enabled": True}, {"enabled": {"$exists": False}}]}).sort("item_id", 1).to_list(length=100)
     if BANNER.exists():
         try:
             await message.reply_photo(str(BANNER), caption="🏬 <b>ELARA MARKETPLACE</b>", parse_mode=ParseMode.HTML)
@@ -416,4 +416,5 @@ async def market_media(_, message):
         {"$set": {"media_file_id": file_id, "media_type": media_type}},
     )
     await message.reply("✅ Media attached." if result.matched_count else "❌ Item not found.")
-pp
+
+print("[MARKETPLACE] handlers.shop registered", flush=True)
