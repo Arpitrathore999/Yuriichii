@@ -130,7 +130,6 @@ async def buy_item(user_id, item, quantity):
 
     col = shop_col()
     if stock >= 0:
-        # Allow legacy items without 'enabled' field to be purchased
         stock_filter = {
             "item_id": item["item_id"],
             "$or": [{"enabled": True}, {"enabled": {"$exists": False}}],
@@ -149,7 +148,6 @@ async def buy_item(user_id, item, quantity):
     try:
         await add_inventory(user_id, item, quantity)
     except Exception:
-        # Rollback if inventory insert fails
         await users().update_one({"_id": int(user_id)}, {"$inc": {"coins": total}})
         if stock >= 0:
             await col.update_one({"item_id": item["item_id"]}, {"$inc": {"stock": quantity}})
@@ -206,13 +204,11 @@ async def direct_gift(message, target, item, quantity=1):
             return await message.reply(f"❌ {esc(result)}")
         deducted = int(result)
         
-        # Check modified_count here to prevent duplication
         moved = await inv.update_one(
             {"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$gte": quantity}},
             {"$inc": {"quantity": -quantity}},
         )
         if moved.modified_count != 1:
-            # Rollback the purchase
             await users().update_one({"_id": message.from_user.id}, {"$inc": {"coins": deducted}})
             await users().update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": -deducted}})
             await inv.delete_one({"user_id": message.from_user.id, "item_id": item["item_id"], "quantity": {"$lte": 0}})
@@ -237,22 +233,25 @@ async def direct_gift(message, target, item, quantity=1):
 
 
 def make_shop_table(items):
-    # Updated Shop UI to match requested layout: ID | NAME | PRICE | STOCK
-    header = f"{'ID':<10} │ {'NAME':<20} │ {'PRICE':>10} │ {'STOCK':>6}"
-    separator = "─" * 54
-    rows = [header, separator]
-    
+    # Emojis ki width ki wajah se `<pre>` table align nahi hota. 
+    # Isliye hum ek premium clean list/card format use kar rahe hain.
+    rows = []
     for item in items:
-        item_id = str(item.get("item_id", ""))[:10]
-        name = str(item.get("name", item_id)).replace("\n", " ")[:20]
+        item_id = str(item.get("item_id", ""))[:15]
+        name = str(item.get("name", item_id)).replace("\n", " ")
+        
         price_val = int(item.get("price", 0) or 0)
         price = f"{price_val:,}"
+        
         stock = int(item.get("stock", -1))
         stock_text = "∞" if stock < 0 else str(stock)
         
-        rows.append(f"{item_id:<10} │ {name:<20} │ {price:>10} │ {stock_text:>6}")
-        
-    return "<pre>" + esc("\n".join(rows)) + "</pre>"
+        rows.append(
+            f"🆔 <code>{esc(item_id)}</code> | <b>{esc(name)}</b>\n"
+            f"   💰 Price: <b>{price}</b> | 📦 Stock: <b>{stock_text}</b>"
+        )
+    
+    return "\n\n".join(rows)
 
 
 @app.on_message(filters.command("shop", prefixes=P))
@@ -261,14 +260,22 @@ async def market_shop(_, message):
     if col is None:
         return await message.reply("❌ Marketplace database unavailable.")
     
-    items = await col.find({"$or": [{"enabled": True}, {"enabled": {"$exists": False}}]}).sort("item_id", 1).to_list(length=100)
+    # Junk/Invalid records ko hide karne ke liye filter
+    query = {
+        "$or": [{"enabled": True}, {"enabled": {"$exists": False}}],
+        "name": {"$not": {"$regex": "^[↳│─ ]*$"}}, 
+        "item_id": {"$ne": "0"} 
+    }
+    
+    items = await col.find(query).sort("price", 1).to_list(length=100)
     
     if not items:
         caption = "🏬 <b>ELARA MARKETPLACE</b>\n\nNo items are available right now."
     else:
-        page_text = f"📊 <b>{len(items)} result(s) · Page 1/1</b>\n\n{make_shop_table(items)}"
+        page_text = f"📊 <b>{len(items)} Item(s) Available</b>\n\n"
+        page_text += make_shop_table(items)
         page_text += "\n\n💡 <b>Purchase:</b> <code>/buy ID or Name [quantity]</code>"
-        page_text += "\n🎁 <b>Gift:</b> Reply to a user's message with <code>/gift ID or Name [quantity]</code>"
+        page_text += "\n🎁 <b>Gift:</b> Reply to a user with <code>/gift ID or Name [quantity]</code>"
         caption = page_text
 
     if BANNER.exists():
@@ -405,7 +412,6 @@ async def market_additem(_, message):
     item_id, name = args[1], args[4].strip()
     gift = False
     
-    # Only strip "gift" if it's the exact last word
     parts = name.rsplit(maxsplit=1)
     if len(parts) == 2 and parts[1].casefold() == "gift":
         name = parts[0].strip()
@@ -429,7 +435,6 @@ async def market_additem(_, message):
     collection = shop_col()
     now = NOW()
     
-    # Preserve old media if no new media is provided
     set_data = {
         "item_id": item_id, "name": name, "price": price, "stock": stock,
         "gift": gift, "gift_enabled": gift, "enabled": True,
