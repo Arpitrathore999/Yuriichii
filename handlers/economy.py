@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import datetime, timezone, timedelta
 from html import escape
 
-from pyrogram import filters, StopPropagation, enums
+from pyrogram import filters, StopPropagation
 from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
 from pyrogram.errors import RPCError
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
@@ -286,20 +286,44 @@ async def economy_balance(_, message):
     # ✅ ensure_user (naya ho toh 300 se start)
     await ensure_user(target)
 
-    # ✅ Agar coins < 300, turant 300 kar do (sirf /bal pe instant)
+    # Low-balance recovery: start a 6-hour timer, then set balance to 300.
+    # Never refill immediately after robbing/spending.
     if db is not None:
         try:
             col = db["users"]
-            u = await col.find_one({"_id": int(target.id)}, {"coins": 1})
-            if u and int(u.get("coins", 0)) < MIN_BALANCE:
-                await col.update_one(
-                    {"_id": int(target.id)},
-                    {"$set": {"coins": MIN_BALANCE,
-                              "low_balance_since": None,
-                              "updated_at": datetime.now(timezone.utc)}},
-                )
-        except Exception:
-            pass
+            now = datetime.now(timezone.utc)
+            u = await col.find_one(
+                {"_id": int(target.id)},
+                {"coins": 1, "low_balance_since": 1},
+            )
+            if u:
+                coins = int(u.get("coins", 0))
+                low_since = u.get("low_balance_since")
+                if coins >= MIN_BALANCE:
+                    if low_since is not None:
+                        await col.update_one(
+                            {"_id": int(target.id)},
+                            {"$set": {"low_balance_since": None}},
+                        )
+                elif low_since is None:
+                    await col.update_one(
+                        {"_id": int(target.id), "low_balance_since": None},
+                        {"$set": {"low_balance_since": now}},
+                    )
+                else:
+                    if low_since.tzinfo is None:
+                        low_since = low_since.replace(tzinfo=timezone.utc)
+                    if (now - low_since).total_seconds() >= 6 * 60 * 60:
+                        await col.update_one(
+                            {"_id": int(target.id), "coins": {"$lt": MIN_BALANCE}},
+                            {"$set": {
+                                "coins": MIN_BALANCE,
+                                "low_balance_since": None,
+                                "updated_at": now,
+                            }},
+                        )
+        except Exception as e:
+            print(f"[LOW BALANCE RECOVERY ERROR] {type(e).__name__}: {e}", flush=True)
 
     await message.reply(await _profile_text(target), parse_mode=ParseMode.HTML)
 
@@ -532,6 +556,21 @@ async def economy_rob(_, message):
             "not_available": "❌ ᴛᴀʀɢᴇᴛ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.",
             "transaction_unavailable": "❌ ᴛʀᴀɴꜱᴀᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.",
         }.get(reason, "❌ <b>ʀᴏʙ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
+
+    # Start the victim's 6-hour low-balance recovery timer after a successful rob.
+    if db is not None:
+        try:
+            users_col = db["users"]
+            victim = await users_col.find_one(
+                {"_id": int(target.id)}, {"coins": 1, "low_balance_since": 1}
+            )
+            if victim and int(victim.get("coins", 0)) < MIN_BALANCE and not victim.get("low_balance_since"):
+                await users_col.update_one(
+                    {"_id": int(target.id), "low_balance_since": None},
+                    {"$set": {"low_balance_since": datetime.now(timezone.utc)}},
+                )
+        except Exception as e:
+            print(f"[ROB RECOVERY TIMER ERROR] {type(e).__name__}: {e}", flush=True)
 
     # ✅ Success
     await message.reply(
@@ -791,10 +830,10 @@ async def economy_setemoji(_, message):
 # ─── Top Rich: Global / Group ──────────────────────────────────────────────────
 def _format_toprich(rows, mode_title):
     if not rows:
-        return f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\\n\\n❌ ɴᴏ ᴅᴀᴛᴀ ꜰᴏᴜɴᴅ."
+        return f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\n\n❌ ɴᴏ ᴅᴀᴛᴀ ꜰᴏᴜɴᴅ."
 
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-    lines = [f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\\n"]
+    lines = [f"<b>💰 ᴛᴏᴘ ʀɪᴄʜ — {mode_title}</b>\n"]
 
     for i, doc in enumerate(rows, 1):
         rank = medals.get(i, f"{i}.")
@@ -807,7 +846,7 @@ def _format_toprich(rows, mode_title):
         emoji = _esc(doc.get("custom_emoji") or "👤")
         lines.append(f"{rank} {emoji} <b>{name}</b> — <code>{wealth:,}</code> 💰")
 
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 async def _fetch_group_toprich(chat_id, limit=10):
@@ -853,8 +892,7 @@ async def economy_toprich(_, message):
     markup = InlineKeyboardMarkup([
         [InlineKeyboardButton(
             "🔄 Switch to Group",
-            callback_data=f"tr:group:{message.chat.id}",
-            style=enums.ButtonStyle.PRIMARY,
+            callback_data=f"tr:group:{message.chat.id}"
         )]
     ])
     await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=markup)
@@ -875,16 +913,14 @@ async def cb_toprich_switch(_, q):
             text = _format_toprich(rows, "ɢʟᴏʙᴀʟ 🌍")
             button = InlineKeyboardButton(
                 "🔄 Switch to Group",
-                callback_data=f"tr:group:{chat_id}",
-                style=enums.ButtonStyle.PRIMARY,
+                callback_data=f"tr:group:{chat_id}"
             )
         elif mode == "group":
             rows = await _fetch_group_toprich(chat_id, 10)
             text = _format_toprich(rows, "ɢʀᴏᴜᴘ 👥")
             button = InlineKeyboardButton(
                 "🔄 Switch to Global",
-                callback_data=f"tr:global:{chat_id}",
-                style=enums.ButtonStyle.PRIMARY,
+                callback_data=f"tr:global:{chat_id}"
             )
         else:
             return await q.answer("Invalid mode.", show_alert=True)
