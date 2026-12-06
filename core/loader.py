@@ -4,7 +4,7 @@ def load_handlers():
         "handlers.start", "handlers.ai", "handlers.social", "handlers.economy",
         "handlers.admin", "handlers.ping", "handlers.broadcast",
         "management.control", "management.bans", "management.filter",
-        "management.greetings", "management.lock", "management.pin",
+        "management.greetings", "management.lock", "management.pin", "handlers.friends",
         "management.purge", "management.report", "management.warnings", "management.tagall",
         "handlers.cardgame", "handlers.hackgame", "handlers.ttt", "handlers.id", "handlers.quote",
         "handlers.logger", "handlers.whisper", "handlers.wordseek", "handlers.wordchain", 
