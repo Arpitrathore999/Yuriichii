@@ -1,0 +1,174 @@
+from pyrogram import filters
+from pyrogram.enums import ParseMode
+from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
+from core.bot import app
+from utils.helpers import get_reply_target
+from database.friends import (
+    add_friend_request, accept_friend_request, reject_friend_request,
+    delete_friend, change_tag, get_friends, get_friend_by_tag,
+    get_friend_count, get_top_friends
+)
+
+PREFIXES = ["/", "!", "."]
+
+def _mention(user_id, name):
+    safe_name = str(name or "User").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    return f'<a href="tg://user?id={int(user_id)}">{safe_name}</a>'
+
+FRIENDS_MENU = (
+    "👥 <b>ꜰʀɪᴇɴᴅꜱ ꜱʏꜱᴛᴇᴍ ᴍᴇɴᴜ</b>\n\n"
+    "• <code>/addf &lt;tag&gt;</code> - ʀᴇᴘʟʏ ᴛᴏ ᴀᴅᴅ ᴀ ꜰʀɪᴇɴᴅ\n"
+    "• <code>/tag &lt;tag|all&gt;</code> - ᴛᴀɢ ꜰʀɪᴇɴᴅ(ꜱ)\n"
+    "• <code>/t &lt;tag|all&gt;</code> - ꜱʜᴏʀᴛᴄᴜᴛ ꜰᴏʀ ᴛᴀɢ\n"
+    "• <code>/ctag &lt;old&gt; &lt;new&gt;</code> - ᴄʜᴀɴɢᴇ ᴛᴀɢ ɴᴀᴍᴇ\n"
+    "• <code>/delf &lt;tag|all&gt;</code> - ᴅᴇʟᴇᴛᴇ ᴀ ꜰʀɪᴇɴᴅ ᴏʀ ᴀʟʟ\n"
+    "• <code>/allf</code> - ʟɪꜱᴛ ᴀʟʟ ʏᴏᴜʀ ꜰʀɪᴇɴᴅꜱ\n"
+    "• <code>/friend</code> - ꜱʜᴏᴡ ꜰʀɪᴇɴᴅꜱ ᴄᴏᴜɴᴛ\n"
+    "• <code>/topf</code> - ᴛᴏᴘ 10 ᴜꜱᴇʀꜱ ᴡɪᴛʜ ᴍᴏꜱᴛ ꜰʀɪᴇɴᴅꜱ"
+)
+
+@app.on_message(filters.command("friends", prefixes=PREFIXES))
+async def cmd_friends_menu(_, message):
+    await message.reply(FRIENDS_MENU, parse_mode=ParseMode.HTML)
+
+# ─── ADD FRIEND ───────────────────────────────────────────────────────────────
+@app.on_message(filters.command("addf", prefixes=PREFIXES))
+async def cmd_add_friend(_, message):
+    target = get_reply_target(message)
+    if not target:
+        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /addf &lt;TAG&gt; (REPLY)", parse_mode=ParseMode.HTML)
+    if target.is_bot:
+        return await message.reply("❌ You can't add a bot as a friend.")
+    if target.id == message.from_user.id:
+        return await message.reply("❌ You can't add yourself.")
+
+    args = message.command[1:]
+    if not args:
+        return await message.reply("❗ <b>ᴘʀᴏᴠɪᴅᴇ ᴀ ᴛᴀɢ ɴᴀᴍᴇ:</b> /addf &lt;tag_name&gt;", parse_mode=ParseMode.HTML)
+    
+    tag_name = args[0].lower()
+    requester_name = message.from_user.first_name or "Someone"
+
+    success = await add_friend_request(message.from_user.id, requester_name, target.id, tag_name)
+    if not success:
+        return await message.reply("❌ You already have a friend with this tag!")
+
+    kb = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("✅ ACCEPT", callback_data=f"fr:acc:{message.from_user.id}:{target.id}:{tag_name}"),
+            InlineKeyboardButton("❗ DECLINE", callback_data=f"fr:dec:{message.from_user.id}:{target.id}:{tag_name}")
+        ]
+    ])
+    
+    text = (
+        f"👤 {_mention(message.from_user.id, requester_name)}, {_mention(target.id, target.first_name)} "
+        f"ᴡᴀɴᴛꜱ ᴛᴏ ᴛᴀɢ ʏᴏᴜ ᴀꜱ '<b>{tag_name}</b>'."
+    )
+    await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+
+# ─── ACCEPT / DECLINE CALLBACKS ───────────────────────────────────────────────
+@app.on_callback_query(filters.regex(r"^fr:(acc|dec):"))
+async def cb_friend_req(_, q):
+    parts = q.data.split(":")
+    action = parts[1]
+    requester_id = int(parts[2])
+    target_id = int(parts[3])
+    tag_name = parts[4]
+
+    if q.from_user.id != target_id:
+        return await q.answer("❌ This request is not for you!", show_alert=True)
+
+    if action == "acc":
+        await accept_friend_request(requester_id, target_id)
+        await q.message.edit_text(f"✅ <b>ACCEPTED!</b> They can now tag you using <code>/tag {tag_name}</code>.", parse_mode=ParseMode.HTML)
+        await q.answer("Friend Added!")
+    else:
+        await reject_friend_request(requester_id, target_id)
+        await q.message.edit_text("❌ <b>Request Declined.</b>", parse_mode=ParseMode.HTML)
+        await q.answer("Declined.")
+
+# ─── TAG / T ──────────────────────────────────────────────────────────────────
+@app.on_message(filters.command(["tag", "t"], prefixes=PREFIXES))
+async def cmd_tag(_, message):
+    args = message.command[1:]
+    if not args:
+        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /tag &lt;TAG|ALL&gt; [TEXT]", parse_mode=ParseMode.HTML)
+
+    tag_name = args[0].lower()
+    custom_text = " ".join(args[1:]) if len(args) > 1 else ""
+
+    if tag_name == "all":
+        friends = await get_friends(message.from_user.id)
+        if not friends:
+            return await message.reply("❌ You don't have any friends to tag.")
+        mentions = " ".join([_mention(f["target_id"], f["requester_name"]) for f in friends]) # Using requester_name as fallback
+    else:
+        friend = await get_friend_by_tag(message.from_user.id, tag_name)
+        if not friend:
+            return await message.reply(f"❌ You don't have a friend with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
+        mentions = _mention(friend["target_id"], friend["requester_name"])
+
+    text = f"👋 {mentions}\n\n{custom_text}"
+    await message.reply(text, parse_mode=ParseMode.HTML)
+
+# ─── CHANGE TAG ───────────────────────────────────────────────────────────────
+@app.on_message(filters.command("ctag", prefixes=PREFIXES))
+async def cmd_change_tag(_, message):
+    args = message.command[1:]
+    if len(args) < 2:
+        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /ctag &lt;old_tag&gt; &lt;new_tag&gt;", parse_mode=ParseMode.HTML)
+    
+    old_tag, new_tag = args[0].lower(), args[1].lower()
+    success = await change_tag(message.from_user.id, old_tag, new_tag)
+    if success:
+        await message.reply(f"✅ Tag changed from '<b>{old_tag}</b>' to '<b>{new_tag}</b>'.", parse_mode=ParseMode.HTML)
+    else:
+        await message.reply("❌ Failed. Either old tag not found, or new tag is already taken.", parse_mode=ParseMode.HTML)
+
+# ─── DELETE FRIEND ────────────────────────────────────────────────────────────
+@app.on_message(filters.command("delf", prefixes=PREFIXES))
+async def cmd_delete_friend(_, message):
+    args = message.command[1:]
+    if not args:
+        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /delf &lt;TAG|ALL&gt;", parse_mode=ParseMode.HTML)
+    
+    tag_name = args[0].lower()
+    await delete_friend(message.from_user.id, tag_name)
+    await message.reply(f"🗑️ Removed friend(s) with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
+
+# ─── ALL FRIENDS ──────────────────────────────────────────────────────────────
+@app.on_message(filters.command("allf", prefixes=PREFIXES))
+async def cmd_all_friends(_, message):
+    friends = await get_friends(message.from_user.id)
+    if not friends:
+        return await message.reply("👥 You don't have any friends added yet.")
+    
+    text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
+    for f in friends:
+        text += f"• <b>{f['tag_name']}</b> - {_mention(f['target_id'], f['requester_name'])}\n"
+    
+    await message.reply(text, parse_mode=ParseMode.HTML)
+
+# ─── FRIEND COUNT ─────────────────────────────────────────────────────────────
+@app.on_message(filters.command("friend", prefixes=PREFIXES))
+async def cmd_friend_count(_, message):
+    count = await get_friend_count(message.from_user.id)
+    await message.reply(f"👥 <b>{message.from_user.first_name}'ꜱ ᴛᴏᴛᴀʟ ꜰʀɪᴇɴᴅꜱ :</b> {count}", parse_mode=ParseMode.HTML)
+
+# ─── TOP FRIENDS (EXTROVERTS) ─────────────────────────────────────────────────
+@app.on_message(filters.command("topf", prefixes=PREFIXES))
+async def cmd_top_friends(_, message):
+    top_users = await get_top_friends(10)
+    if not top_users:
+        return await message.reply("❌ No data available.")
+
+    medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+    text = "🏆 <b>ᴛᴏᴘ 10 ᴜꜱᴇʀꜱ ᴡɪᴛʜ ᴍᴏꜱᴛ ꜰʀɪᴇɴᴅꜱ:</b>\n\n"
+    
+    for i, user in enumerate(top_users, 1):
+        rank = medals.get(i, f"{i}.")
+        name = user.get("name") or str(user["_id"])
+        count = user["count"]
+        text += f"{rank} {name} - <b>{count}</b> 👥\n"
+        
+    await message.reply(text, parse_mode=ParseMode.HTML)
