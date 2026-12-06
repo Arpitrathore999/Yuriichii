@@ -99,6 +99,9 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
        # ── WordGrid ──
     "new", "new_hard", "grid", "gridhard",
     "hint", "gridtop", "gridstats", "gridhelp",
+    # ── Friends System ──
+    "addf", "tag", "t", "ctag", "delf", 
+    "allf", "friend", "friends", "topf",
 ]
 
 
