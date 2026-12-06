@@ -84,7 +84,6 @@ async def cb_friend_req(_, q):
         return await q.answer("❌ This request is not for you!", show_alert=True)
 
     if action == "acc":
-        # Yahan target ka real-time naam update kar rahe hain taaki "User" na aaye
         target_name = q.from_user.first_name or "User"
         await accept_friend_request(requester_id, target_id, target_name)
         await q.message.edit_text(f"✅ <b>ACCEPTED!</b> They can now tag you using <code>/tag {tag_name}</code>.", parse_mode=ParseMode.HTML)
@@ -121,7 +120,7 @@ async def cmd_tag(_, message):
             if parsing_tags:
                 friend = await get_friend_by_tag(message.from_user.id, word.lower())
                 if friend:
-                    # Fix purane "User" naam ko real-time fetch karke
+                    # Fix purane records jisme target_name nahi hai
                     t_name = friend.get("target_name")
                     if not t_name or t_name == "User":
                         try:
@@ -143,7 +142,7 @@ async def cmd_tag(_, message):
     custom_text = " ".join(custom_text_words).strip()
 
     # ── Step 2: Build Mentions ──
-    target_mentions = [_visible_mention(f["target_id"], f["target_name"]) for f in tag_matches]
+    target_mentions = [_visible_mention(f["target_id"], f.get("target_name", "User")) for f in tag_matches]
     hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in tag_matches])
     
     joined_mentions = ", ".join(target_mentions)
@@ -191,8 +190,8 @@ async def cmd_all_friends(_, message):
     
     text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
     for f in friends:
+        # Yahan .get() use kiya hai taaki missing key se crash na ho
         t_name = f.get("target_name")
-        # Agar DB me "User" save hai, toh live fetch karo
         if not t_name or t_name == "User":
             try:
                 u = await app.get_users(f["target_id"])
