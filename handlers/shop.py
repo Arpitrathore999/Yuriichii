@@ -13,9 +13,9 @@ OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
 SHOP_IMAGE = "https://carder.top/imagens/1796555910997-419159162.jpg"
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /shop (PREMIUM UI)
+#  /shop (Premium UI without ID)
 # ══════════════════════════════════════════════════════════════════════════════
-@app.on_message(filters.command(["shop", "store"], prefixes=PREFIXES))
+@app.on_message(filters.command(["shop", "store", "items"], prefixes=PREFIXES))
 async def cmd_shop(_, message):
     items = await get_items()
     
@@ -24,28 +24,27 @@ async def cmd_shop(_, message):
         
     text = (
         "🛍️ <b>Eʟᴀʀᴀ Sᴛᴏʀᴇ ♡</b>\n\n"
-        f"📊 <b>Total Items:</b> <code>{len(items)}</code>\n\n"
+        "📦 <b>Available items:</b>\n\n"
     )
     
     for item in items:
         name = item.get("name", "Unknown")
-        item_id = item.get("item_id", "?")
         price = int(item.get("price", 0))
         stock = int(item.get("stock", -1))
         stock_txt = "∞" if stock < 0 else str(stock)
         
+        # Blockquote clean format (No ID)
         text += (
             f"<blockquote>"
-            f"<b>{name}</b> (ID: <code>{item_id}</code>)\n"
-            f"💰 <b>Price:</b> <code>{price:,}</code> $\n"
-            f"📦 <b>Stock:</b> <code>{stock_txt}</code>"
+            f"<b>{name}</b> — <code>${price:,}</code>\n"
+            f"<i>Stock: {stock_txt}</i>"
             f"</blockquote>\n"
         )
         
     text += (
         "\n💡 <b>How to use:</b>\n"
-        "• <code>/buy &lt;id or name&gt; [qty]</code> - To buy\n"
-        "• <code>/gift &lt;id or name&gt;</code> - Reply to gift\n"
+        "• <code>/buy &lt;name&gt;</code> - To buy\n"
+        "• <code>/gift &lt;name&gt;</code> - Reply to gift\n"
         "• <code>/inv</code> - To check inventory"
     )
     
@@ -56,13 +55,13 @@ async def cmd_shop(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /buy <id or name> <quantity>
+#  /buy <name> <quantity>
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("buy", prefixes=PREFIXES))
 async def cmd_buy(_, message):
     args = message.command[1:]
     if not args:
-        return await message.reply("⚠️ <b>Usage:</b> <code>/buy &lt;id or name&gt; [quantity]</code>", parse_mode=ParseMode.HTML)
+        return await message.reply("⚠️ <b>Usage:</b> <code>/buy &lt;name&gt; [quantity]</code>", parse_mode=ParseMode.HTML)
         
     query = args[0]
     qty = 1
@@ -87,12 +86,10 @@ async def cmd_buy(_, message):
         
     total_cost = price * qty
     
-    # Check Balance
     user = await db["users"].find_one({"_id": message.from_user.id})
     if not user or user.get("coins", 0) < total_cost:
         return await message.reply(f"❌ Insufficient balance. You need <code>{total_cost:,}</code> $.", parse_mode=ParseMode.HTML)
         
-    # Deduct
     deduct = await db["users"].update_one(
         {"_id": message.from_user.id, "coins": {"$gte": total_cost}},
         {"$inc": {"coins": -total_cost}}
@@ -100,14 +97,12 @@ async def cmd_buy(_, message):
     if deduct.modified_count != 1:
         return await message.reply("❌ Transaction failed.")
         
-    # Reduce Stock
     if stock >= 0:
         await db["economy_shop"].update_one(
             {"_id": item["_id"]},
             {"$inc": {"stock": -qty}}
         )
         
-    # Add to Inv
     await db["economy_inventory"].update_one(
         {"user_id": message.from_user.id, "item_id": item["item_id"]},
         {"$inc": {"quantity": qty}, "$set": {"name": item.get("name")}},
@@ -124,16 +119,16 @@ async def cmd_buy(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /gift <id or name>
+#  /gift <name>
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("gift", prefixes=PREFIXES))
 async def cmd_gift(_, message):
     target = get_reply_target(message)
     if not target:
-        return await message.reply("⚠️ <b>Reply to a user</b> and type <code>/gift &lt;id or name&gt;</code>", parse_mode=ParseMode.HTML)
+        return await message.reply("⚠️ <b>Reply to a user</b> and type <code>/gift &lt;name&gt;</code>", parse_mode=ParseMode.HTML)
         
     if len(message.command) < 2:
-        return await message.reply("⚠️ <b>Usage:</b> Reply with <code>/gift &lt;id or name&gt;</code>", parse_mode=ParseMode.HTML)
+        return await message.reply("⚠️ <b>Usage:</b> Reply with <code>/gift &lt;name&gt;</code>", parse_mode=ParseMode.HTML)
         
     if target.is_bot or target.id == message.from_user.id:
         return await message.reply("❌ Invalid target.")
@@ -149,11 +144,10 @@ async def cmd_gift(_, message):
     sender_name = message.from_user.first_name or "Someone"
     target_mention = f'<a href="tg://user?id={target.id}">{target.first_name}</a>'
     
-    # 1. Check if user has it in Inventory
+    # 1. Check Inventory
     inv_item = await get_inv_item(message.from_user.id, item_id)
     
     if inv_item:
-        # Deduct from inventory
         await db["economy_inventory"].update_one(
             {"_id": inv_item["_id"]},
             {"$inc": {"quantity": -1}}
@@ -161,12 +155,10 @@ async def cmd_gift(_, message):
         if inv_item.get("quantity", 1) - 1 <= 0:
             await db["economy_inventory"].delete_one({"_id": inv_item["_id"]})
             
-        text = (
-            f"🎁 {sender_name} Gɪꜰᴛᴇᴅ <b>{item_name}</b> Tᴏ {target_mention} 🥰"
-        )
+        text = f"🎁 {sender_name} Gɪꜰᴛᴇᴅ <b>{item_name}</b> Tᴏ {target_mention} 🥰"
         
     else:
-        # Buy from shop and gift
+        # 2. Buy from shop
         price = int(item.get("price", 0))
         stock = int(item.get("stock", -1))
         
@@ -195,7 +187,6 @@ async def cmd_gift(_, message):
             f"<blockquote>Dᴇᴅᴜᴄᴛᴇᴅ : <code>-{price:,}</code> $</blockquote>"
         )
 
-    # Add to target inv
     await db["economy_inventory"].update_one(
         {"user_id": target.id, "item_id": item_id},
         {"$inc": {"quantity": 1}, "$set": {"name": item_name}},
@@ -206,7 +197,7 @@ async def cmd_gift(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /inv (Inventory)
+#  /inv (Beautiful Inventory UI)
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command(["inv", "inventory"], prefixes=PREFIXES))
 async def cmd_inv(_, message):
@@ -216,12 +207,14 @@ async def cmd_inv(_, message):
     inv_items = await get_inventory(target.id)
     
     if not inv_items:
-        return await message.reply(f"<b>{target_name}'s Inventory is empty.</b>", parse_mode=ParseMode.HTML)
+        return await message.reply(
+            f"🎒 <b>{target_name}'s Inventory</b>\n\n"
+            "❌ Your inventory is currently empty.\n"
+            "🛒 Use <code>/shop</code> to buy items!", 
+            parse_mode=ParseMode.HTML
+        )
         
-    text = (
-        f"🎒 <b>{target_name}'s Inventory</b>\n\n"
-        f"📦 <b>Total Items:</b> <code>{len(inv_items)}</code>\n\n"
-    )
+    text = f"🎒 <b>{target_name}'s Inventory</b>\n\n"
     
     for item in inv_items:
         name = item.get("name", "Unknown")
@@ -229,22 +222,22 @@ async def cmd_inv(_, message):
         
         text += (
             f"<blockquote>"
-            f"<b>{name}</b>\n"
-            f"🔢 <b>Quantity:</b> <code>{qty}</code>"
+            f"📦 <b>{name}</b>\n"
+            f"└ 🔢 Qty: <code>{qty}</code>"
             f"</blockquote>\n"
         )
         
-    text += "\n💡 <b>Tip:</b> Reply to someone with <code>/gift &lt;name&gt;</code> to gift them from inventory."
+    text += "\n💡 <b>Tip:</b> Reply to someone with <code>/gift &lt;name&gt;</code> to gift them."
     await message.reply(text, parse_mode=ParseMode.HTML)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /sell (Sell from inventory for 80%)
+#  /sell
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("sell", prefixes=PREFIXES))
 async def cmd_sell(_, message):
     if len(message.command) < 2:
-        return await message.reply("⚠️ <b>Usage:</b> <code>/sell &lt;id or name&gt;</code>", parse_mode=ParseMode.HTML)
+        return await message.reply("⚠️ <b>Usage:</b> <code>/sell &lt;name&gt;</code>", parse_mode=ParseMode.HTML)
         
     query = " ".join(message.command[1:])
     item = await get_item(query)
@@ -259,7 +252,6 @@ async def cmd_sell(_, message):
     refund = int(original_price * 0.80)
     tax = original_price - refund
     
-    # Remove from inv
     await db["economy_inventory"].update_one(
         {"_id": inv_item["_id"]},
         {"$inc": {"quantity": -1}}
@@ -267,13 +259,11 @@ async def cmd_sell(_, message):
     if inv_item.get("quantity", 1) - 1 <= 0:
         await db["economy_inventory"].delete_one({"_id": inv_item["_id"]})
         
-    # Give money
     await db["users"].update_one(
         {"_id": message.from_user.id},
         {"$inc": {"coins": refund}}
     )
     
-    # Elara Tax
     ELARA_BOT_ID = 8899359004
     await db["users"].update_one(
         {"_id": ELARA_BOT_ID},
@@ -292,7 +282,7 @@ async def cmd_sell(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /additem (Admin Command)
+#  /additem
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("additem", prefixes=PREFIXES))
 async def cmd_additem(_, message):
@@ -329,7 +319,7 @@ async def cmd_additem(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /removeitem (Admin Command to delete item)
+#  /removeitem
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("removeitem", prefixes=PREFIXES))
 async def cmd_removeitem(_, message):
@@ -345,7 +335,6 @@ async def cmd_removeitem(_, message):
         
     query = " ".join(message.command[1:])
     
-    # Item ko dhoondho
     item = await db["economy_shop"].find_one({
         "$or": [
             {"name": {"$regex": f"^{query}$", "$options": "i"}},
@@ -356,7 +345,6 @@ async def cmd_removeitem(_, message):
     if not item:
         return await message.reply(f"❌ Item '<b>{query}</b>' not found.", parse_mode=ParseMode.HTML)
         
-    # Database se delete karo
     await db["economy_shop"].delete_one({"_id": item["_id"]})
     
     await message.reply(
