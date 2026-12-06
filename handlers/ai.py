@@ -57,8 +57,10 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     # Economy
     "bal", "balance", "daily", "kill", "rob", "give",
     "wallet", "protect", "check", "toprich", "topkillers",
-    "shop", "buy", "gift", "setemoji", "revive", "open", "close",
-    "inventory", "setgifttext", "sell", "inv", "items", "cleargifttext",
+    "setemoji", "revive", "open", "close",
+    # ── Shop & Inventory System ──
+    "shop", "store", "items", "buy", "gift", "inv", "inventory", 
+    "sell", "additem", "removeitem",
 
     # Economy admin/shop management
     "shopadd", "shopedit", "shopmedia", "shopremove",
