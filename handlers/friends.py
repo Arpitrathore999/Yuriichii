@@ -11,7 +11,12 @@ from database.friends import (
 
 PREFIXES = ["/", "!", "."]
 
-def _mention(user_id, name):
+# ─── HIDDEN MENTION HELPER ────────────────────────────────────────────────────
+# Yeh invisible HTML link banata hai jisse naam nahi dikhta par tag chala jata hai.
+def _hidden_mention(user_id):
+    return f'<a href="tg://user?id={int(user_id)}">\u2063</a>'
+
+def _visible_mention(user_id, name):
     safe_name = str(name or "User").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return f'<a href="tg://user?id={int(user_id)}">{safe_name}</a>'
 
@@ -61,7 +66,7 @@ async def cmd_add_friend(_, message):
     ])
     
     text = (
-        f"👤 {_mention(message.from_user.id, requester_name)}, {_mention(target.id, target.first_name)} "
+        f"👤 {_visible_mention(message.from_user.id, requester_name)}, {_visible_mention(target.id, target.first_name)} "
         f"ᴡᴀɴᴛꜱ ᴛᴏ ᴛᴀɢ ʏᴏᴜ ᴀꜱ '<b>{tag_name}</b>'."
     )
     await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=kb)
@@ -87,7 +92,7 @@ async def cb_friend_req(_, q):
         await q.message.edit_text("❌ <b>Request Declined.</b>", parse_mode=ParseMode.HTML)
         await q.answer("Declined.")
 
-# ─── TAG / T ──────────────────────────────────────────────────────────────────
+# ─── TAG / T (HIDDEN MENTIONS) ────────────────────────────────────────────────
 @app.on_message(filters.command(["tag", "t"], prefixes=PREFIXES))
 async def cmd_tag(_, message):
     args = message.command[1:]
@@ -97,19 +102,33 @@ async def cmd_tag(_, message):
     tag_name = args[0].lower()
     custom_text = " ".join(args[1:]) if len(args) > 1 else ""
 
+    sender_name = message.from_user.first_name or "Someone"
+    sender_mention = _visible_mention(message.from_user.id, sender_name)
+
+    hidden_tags = ""
+    display_text = ""
+
     if tag_name == "all":
         friends = await get_friends(message.from_user.id)
         if not friends:
             return await message.reply("❌ You don't have any friends to tag.")
-        mentions = " ".join([_mention(f["target_id"], f["requester_name"]) for f in friends]) # Using requester_name as fallback
+        
+        # Sabke hidden tags banao
+        hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in friends])
+        
+        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!‌‍‌ {custom_text}"
     else:
+        # Check karo agar tag exist karta hai
         friend = await get_friend_by_tag(message.from_user.id, tag_name)
         if not friend:
             return await message.reply(f"❌ You don't have a friend with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
-        mentions = _mention(friend["target_id"], friend["requester_name"])
+        
+        hidden_tags = _hidden_mention(friend["target_id"])
+        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ <b>{tag_name}</b>! {custom_text}"
 
-    text = f"👋 {mentions}\n\n{custom_text}"
-    await message.reply(text, parse_mode=ParseMode.HTML)
+    # Message format: Hidden Tags (invisible) + Display Text
+    final_text = f"{hidden_tags}{display_text}"
+    await message.reply(final_text, parse_mode=ParseMode.HTML)
 
 # ─── CHANGE TAG ───────────────────────────────────────────────────────────────
 @app.on_message(filters.command("ctag", prefixes=PREFIXES))
@@ -134,18 +153,18 @@ async def cmd_delete_friend(_, message):
     
     tag_name = args[0].lower()
     await delete_friend(message.from_user.id, tag_name)
-    await message.reply(f"🗑️ Removed friend(s) with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
+    await message.reply(f"✅ ғʀɪᴇɴᴅ ᴡɪᴛʜ ᴛᴀɢ '{tag_name}' ʜᴀs ʙᴇᴇɴ ᴅᴇʟᴇᴛᴇᴅ.", parse_mode=ParseMode.HTML)
 
 # ─── ALL FRIENDS ──────────────────────────────────────────────────────────────
 @app.on_message(filters.command("allf", prefixes=PREFIXES))
 async def cmd_all_friends(_, message):
     friends = await get_friends(message.from_user.id)
     if not friends:
-        return await message.reply("👥 You don't have any friends added yet.")
+        return await message.reply("❗️ ʏᴏᴜ ᴅᴏɴ'ᴛ ʜᴀᴠᴇ ᴀɴʏ ғʀɪᴇɴᴅs ʏᴇᴛ.‌‍‌")
     
     text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
     for f in friends:
-        text += f"• <b>{f['tag_name']}</b> - {_mention(f['target_id'], f['requester_name'])}\n"
+        text += f"• <b>{f['tag_name']}</b> - {_visible_mention(f['target_id'], f['requester_name'])}\n"
     
     await message.reply(text, parse_mode=ParseMode.HTML)
 
@@ -160,7 +179,8 @@ async def cmd_friend_count(_, message):
 async def cmd_top_friends(_, message):
     top_users = await get_top_friends(10)
     if not top_users:
-        return await message.reply("❌ No data available.")
+        return await message.reply("❌ ɴᴏ ᴅᴀᴛᴀ ᴀᴠᴀɪʟᴀʙʟᴇ
+    .")
 
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
     text = "🏆 <b>ᴛᴏᴘ 10 ᴜꜱᴇʀꜱ ᴡɪᴛʜ ᴍᴏꜱᴛ ꜰʀɪᴇɴᴅꜱ:</b>\n\n"
