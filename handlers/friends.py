@@ -13,7 +13,6 @@ PREFIXES = ["/", "!", "."]
 
 # ─── MENTION HELPERS ──────────────────────────────────────────────────────────
 def _hidden_mention(user_id):
-    # Invisible link for background tagging
     return f'<a href="tg://user?id={int(user_id)}">&#8203;</a>'
 
 def _visible_mention(user_id, name):
@@ -85,7 +84,9 @@ async def cb_friend_req(_, q):
         return await q.answer("❌ This request is not for you!", show_alert=True)
 
     if action == "acc":
-        await accept_friend_request(requester_id, target_id)
+        # Yahan target ka real-time naam update kar rahe hain taaki "User" na aaye
+        target_name = q.from_user.first_name or "User"
+        await accept_friend_request(requester_id, target_id, target_name)
         await q.message.edit_text(f"✅ <b>ACCEPTED!</b> They can now tag you using <code>/tag {tag_name}</code>.", parse_mode=ParseMode.HTML)
         await q.answer("Friend Added!")
     else:
@@ -93,49 +94,66 @@ async def cb_friend_req(_, q):
         await q.message.edit_text("❌ <b>Request Declined.</b>", parse_mode=ParseMode.HTML)
         await q.answer("Declined.")
 
-# ─── TAG / T ──────────────────────────────────────────────────────────────────
+# ─── TAG / T (MULTIPLE TAGS SUPPORT) ──────────────────────────────────────────
 @app.on_message(filters.command(["tag", "t"], prefixes=PREFIXES))
 async def cmd_tag(_, message):
     args = message.command[1:]
     if not args:
-        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /tag &lt;TAG|ALL&gt; [TEXT]", parse_mode=ParseMode.HTML)
-
-    tag_name = args[0].lower()
-    custom_text = " ".join(args[1:]) if len(args) > 1 else ""
+        return await message.reply("⚠️ <b>ᴜꜱᴀɢᴇ:</b> /tag &lt;TAG1&gt; &lt;TAG2&gt; ... [TEXT]", parse_mode=ParseMode.HTML)
 
     sender_name = message.from_user.first_name or "Someone"
     sender_mention = _visible_mention(message.from_user.id, sender_name)
 
-    hidden_tags = ""
-    display_text = ""
+    tag_matches = []
+    custom_text_words = []
+    parsing_tags = True
 
-    if tag_name == "all":
+    # ── Step 1: Parse Multiple Tags ──
+    if args[0].lower() == "all":
         friends = await get_friends(message.from_user.id)
         if not friends:
             return await message.reply("❌ You don't have any friends to tag.")
-        
-        hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in friends])
-        
-        if custom_text:
-            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs! {custom_text}"
-        else:
-            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!"
+        tag_matches = friends
+        custom_text_words = args[1:]
+        parsing_tags = False
     else:
-        friend = await get_friend_by_tag(message.from_user.id, tag_name)
-        if not friend:
-            return await message.reply(f"❌ You don't have a friend with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
-        
-        target_mention = _visible_mention(friend["target_id"], friend.get("target_name", "User"))
-        hidden_tags = _hidden_mention(friend["target_id"])
-        
-        if custom_text:
-            # User asked: "/tag jaanu kya kar rahi" -> "{tag wale ka naam} kya kar rahi"
-            display_text = f"{target_mention} {custom_text}"
-        else:
-            # User asked: "/tag jaanu" -> "🙈 {Tagger} ᴛᴀɢɢᴇᴅ {tag wale ka naam}"
-            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ {target_mention}"
+        for word in args:
+            if parsing_tags:
+                friend = await get_friend_by_tag(message.from_user.id, word.lower())
+                if friend:
+                    # Fix purane "User" naam ko real-time fetch karke
+                    t_name = friend.get("target_name")
+                    if not t_name or t_name == "User":
+                        try:
+                            u = await app.get_users(friend["target_id"])
+                            t_name = u.first_name or "User"
+                        except Exception:
+                            t_name = "User"
+                    friend["target_name"] = t_name
+                    tag_matches.append(friend)
+                else:
+                    parsing_tags = False
+                    custom_text_words.append(word)
+            else:
+                custom_text_words.append(word)
 
-    # Hidden tags at the end to trigger notifications without messing up the visible text
+    if not tag_matches:
+        return await message.reply(f"❌ ɴᴏ ғʀɪᴇɴᴅ ғᴏᴜɴᴅ ᴡɪᴛʜ ᴛᴀɢ '{args[0]}'.", parse_mode=ParseMode.HTML)
+
+    custom_text = " ".join(custom_text_words).strip()
+
+    # ── Step 2: Build Mentions ──
+    target_mentions = [_visible_mention(f["target_id"], f["target_name"]) for f in tag_matches]
+    hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in tag_matches])
+    
+    joined_mentions = ", ".join(target_mentions)
+
+    # ── Step 3: Format Message ──
+    if custom_text:
+        display_text = f"{joined_mentions} {custom_text}"
+    else:
+        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ {joined_mentions}"
+
     final_text = f"{display_text}{hidden_tags}"
     await message.reply(final_text, parse_mode=ParseMode.HTML)
 
@@ -173,8 +191,15 @@ async def cmd_all_friends(_, message):
     
     text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
     for f in friends:
-        # Yahan ab TARGET_NAME aayega, requester_name nahi
-        t_name = f.get("target_name", "User")
+        t_name = f.get("target_name")
+        # Agar DB me "User" save hai, toh live fetch karo
+        if not t_name or t_name == "User":
+            try:
+                u = await app.get_users(f["target_id"])
+                t_name = u.first_name or "User"
+            except Exception:
+                t_name = "User"
+                
         text += f"• <b>{f['tag_name']}</b> - {_visible_mention(f['target_id'], t_name)}\n"
     
     await message.reply(text, parse_mode=ParseMode.HTML)
