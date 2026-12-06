@@ -3,7 +3,7 @@ from database.mongo import db
 def _col():
     return db["friends"] if db is not None else None
 
-async def add_friend_request(requester_id, requester_name, target_id, tag_name):
+async def add_friend_request(requester_id, requester_name, target_id, target_name, tag_name):
     col = _col()
     if col is None: return False
     
@@ -16,6 +16,7 @@ async def add_friend_request(requester_id, requester_name, target_id, tag_name):
         {"requester_id": requester_id, "target_id": target_id},
         {"$set": {
             "requester_name": requester_name,
+            "target_name": target_name,
             "tag_name": tag_name.lower(),
             "status": "pending"
         }},
