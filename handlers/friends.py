@@ -13,7 +13,7 @@ PREFIXES = ["/", "!", "."]
 
 # ─── MENTION HELPERS ──────────────────────────────────────────────────────────
 def _hidden_mention(user_id):
-    # Zero-width space use kiya hai taaki text invisible rahe par tag chale jaye
+    # Invisible link for background tagging
     return f'<a href="tg://user?id={int(user_id)}">&#8203;</a>'
 
 def _visible_mention(user_id, name):
@@ -53,8 +53,9 @@ async def cmd_add_friend(_, message):
     
     tag_name = args[0].lower()
     requester_name = message.from_user.first_name or "Someone"
+    target_name = target.first_name or "User"
 
-    success = await add_friend_request(message.from_user.id, requester_name, target.id, tag_name)
+    success = await add_friend_request(message.from_user.id, requester_name, target.id, target_name, tag_name)
     if not success:
         return await message.reply("❌ You already have a friend with this tag!")
 
@@ -66,7 +67,7 @@ async def cmd_add_friend(_, message):
     ])
     
     text = (
-        f"👤 {_visible_mention(message.from_user.id, requester_name)}, {_visible_mention(target.id, target.first_name)} "
+        f"👤 {_visible_mention(message.from_user.id, requester_name)}, {_visible_mention(target.id, target_name)} "
         f"ᴡᴀɴᴛꜱ ᴛᴏ ᴛᴀɢ ʏᴏᴜ ᴀꜱ '<b>{tag_name}</b>'."
     )
     await message.reply(text, parse_mode=ParseMode.HTML, reply_markup=kb)
@@ -92,7 +93,7 @@ async def cb_friend_req(_, q):
         await q.message.edit_text("❌ <b>Request Declined.</b>", parse_mode=ParseMode.HTML)
         await q.answer("Declined.")
 
-# ─── TAG / T (HIDDEN MENTIONS) ────────────────────────────────────────────────
+# ─── TAG / T ──────────────────────────────────────────────────────────────────
 @app.on_message(filters.command(["tag", "t"], prefixes=PREFIXES))
 async def cmd_tag(_, message):
     args = message.command[1:]
@@ -113,18 +114,28 @@ async def cmd_tag(_, message):
         if not friends:
             return await message.reply("❌ You don't have any friends to tag.")
         
-        # Sabke hidden tags banao
         hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in friends])
-        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!‌‍‌ {custom_text}"
+        
+        if custom_text:
+            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs! {custom_text}"
+        else:
+            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!"
     else:
         friend = await get_friend_by_tag(message.from_user.id, tag_name)
         if not friend:
             return await message.reply(f"❌ You don't have a friend with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
         
+        target_mention = _visible_mention(friend["target_id"], friend.get("target_name", "User"))
         hidden_tags = _hidden_mention(friend["target_id"])
-        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ <b>{tag_name}</b>! {custom_text}"
+        
+        if custom_text:
+            # User asked: "/tag jaanu kya kar rahi" -> "{tag wale ka naam} kya kar rahi"
+            display_text = f"{target_mention} {custom_text}"
+        else:
+            # User asked: "/tag jaanu" -> "🙈 {Tagger} ᴛᴀɢɢᴇᴅ {tag wale ka naam}"
+            display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ {target_mention}"
 
-    # 🔥 FIX: Hidden Tags ko text ke END me lagaya hai taaki text proper dikhe
+    # Hidden tags at the end to trigger notifications without messing up the visible text
     final_text = f"{display_text}{hidden_tags}"
     await message.reply(final_text, parse_mode=ParseMode.HTML)
 
@@ -162,7 +173,9 @@ async def cmd_all_friends(_, message):
     
     text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
     for f in friends:
-        text += f"• <b>{f['tag_name']}</b> - {_visible_mention(f['target_id'], f['requester_name'])}\n"
+        # Yahan ab TARGET_NAME aayega, requester_name nahi
+        t_name = f.get("target_name", "User")
+        text += f"• <b>{f['tag_name']}</b> - {_visible_mention(f['target_id'], t_name)}\n"
     
     await message.reply(text, parse_mode=ParseMode.HTML)
 
