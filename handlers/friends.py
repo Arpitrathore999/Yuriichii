@@ -11,10 +11,10 @@ from database.friends import (
 
 PREFIXES = ["/", "!", "."]
 
-# ─── HIDDEN MENTION HELPER ────────────────────────────────────────────────────
-# Yeh invisible HTML link banata hai jisse naam nahi dikhta par tag chala jata hai.
+# ─── MENTION HELPERS ──────────────────────────────────────────────────────────
 def _hidden_mention(user_id):
-    return f'<a href="tg://user?id={int(user_id)}">\u2063</a>'
+    # Zero-width space use kiya hai taaki text invisible rahe par tag chale jaye
+    return f'<a href="tg://user?id={int(user_id)}">&#8203;</a>'
 
 def _visible_mention(user_id, name):
     safe_name = str(name or "User").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
@@ -115,10 +115,8 @@ async def cmd_tag(_, message):
         
         # Sabke hidden tags banao
         hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in friends])
-        
         display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!‌‍‌ {custom_text}"
     else:
-        # Check karo agar tag exist karta hai
         friend = await get_friend_by_tag(message.from_user.id, tag_name)
         if not friend:
             return await message.reply(f"❌ You don't have a friend with tag '<b>{tag_name}</b>'.", parse_mode=ParseMode.HTML)
@@ -126,8 +124,8 @@ async def cmd_tag(_, message):
         hidden_tags = _hidden_mention(friend["target_id"])
         display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ <b>{tag_name}</b>! {custom_text}"
 
-    # Message format: Hidden Tags (invisible) + Display Text
-    final_text = f"{hidden_tags}{display_text}"
+    # 🔥 FIX: Hidden Tags ko text ke END me lagaya hai taaki text proper dikhe
+    final_text = f"{display_text}{hidden_tags}"
     await message.reply(final_text, parse_mode=ParseMode.HTML)
 
 # ─── CHANGE TAG ───────────────────────────────────────────────────────────────
@@ -179,8 +177,7 @@ async def cmd_friend_count(_, message):
 async def cmd_top_friends(_, message):
     top_users = await get_top_friends(10)
     if not top_users:
-        return await message.reply("❌ ɴᴏ ᴅᴀᴛᴀ ᴀᴠᴀɪʟᴀʙʟᴇ
-    .")
+        return await message.reply("❌ ɴᴏ ᴅᴀᴛᴀ ᴀᴠᴀɪʟᴀʙʟᴇ.")
 
     medals = {1: "🥇", 2: "🥈", 3: "🥉"}
     text = "🏆 <b>ᴛᴏᴘ 10 ᴜꜱᴇʀꜱ ᴡɪᴛʜ ᴍᴏꜱᴛ ꜰʀɪᴇɴᴅꜱ:</b>\n\n"
