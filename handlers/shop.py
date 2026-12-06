@@ -9,6 +9,7 @@ import config
 PREFIXES = ["/", "!", "."]
 OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
 
+# 🔥 Yahan apni Premium Image ka URL ya File ID daal dena (jo aapne bheji thi)
 MARKET_IMAGE = "https://carder.top/imagens/1796555910997-419159162.jpg" 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -25,9 +26,8 @@ async def cmd_shop(_, message):
         return await message.reply("🛒 The shop is currently empty. Owner needs to add items.")
         
     text = (
-        "🏪 <b>ᴡᴀɪꜰᴜ ᴍᴀʀᴋᴇᴛᴘʟᴀᴄᴇ</b>\n\n"
+        "🏪 <b>Eʟᴀʀᴀ Sᴛᴏʀᴇ ♡</b>\n\n"
         f"📊 <code>{len(items)}</code> ʀᴇꜱᴜʟᴛ(ꜱ) · ᴘᴀɢᴇ 1/1\n\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
     )
     
     for i, item in enumerate(items, 1):
@@ -36,17 +36,20 @@ async def cmd_shop(_, message):
         stock = int(item.get("stock", -1))
         stock_txt = "∞" if stock < 0 else str(stock)
         
+        # 🔥 Blockquote format for premium look
         text += (
+            f"<blockquote>"
             f"<b>{i}. {name}</b>\n"
             f"💰 <b>Price:</b> <code>{price:,}</code> $\n"
-            f"📦 <b>Stock:</b> <code>{stock_txt}</code>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
+            f"📦 <b>Stock:</b> <code>{stock_txt}</code>"
+            f"</blockquote>\n"
         )
         
     text += (
         "\n💡 <b>How to buy/gift:</b>\n"
         "• <code>/buy &lt;name&gt;</code> - To buy for yourself\n"
-        "• <code>/gift &lt;name&gt;</code> - Reply to a user to gift them"
+        "• <code>/gift &lt;name&gt;</code> - Reply to a user to gift them\n"
+        "• <code>/inv</code> - To check your inventory"
     )
     
     try:
@@ -60,6 +63,41 @@ async def cmd_shop(_, message):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
+#  INVENTORY (/inv)
+# ══════════════════════════════════════════════════════════════════════════════
+@app.on_message(filters.command(["inv", "inventory"], prefixes=PREFIXES))
+async def cmd_inventory(_, message):
+    if db is None:
+        return await message.reply("❌ Database not connected.")
+        
+    target = get_reply_target(message) or message.from_user
+    target_name = target.first_name or "User"
+    
+    items = await db["economy_inventory"].find({"user_id": target.id, "quantity": {"$gt": 0}}).to_list(length=50)
+    
+    if not items:
+        return await message.reply(f"🎒 <b>{target_name}'s ɪɴᴠᴇɴᴛᴏʀʏ is empty.</b>", parse_mode=ParseMode.HTML)
+        
+    text = (
+        f"🎒 <b>{target_name}'ꜱ ɪɴᴠᴇɴᴛᴏʀʏ</b>\n\n"
+        f"📦 <b>Total Items:</b> <code>{len(items)}</code>\n\n"
+    )
+    
+    for i, item in enumerate(items, 1):
+        name = item.get("name", "Unknown Item")
+        qty = item.get("quantity", 1)
+        
+        text += (
+            f"<blockquote>"
+            f"<b>{i}. {name}</b>\n"
+            f"🔢 <b>Quantity:</b> <code>{qty}</code>"
+            f"</blockquote>\n"
+        )
+        
+    await message.reply(text, parse_mode=ParseMode.HTML)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
 #  BUY ITEM (/buy <name>)
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command("buy", prefixes=PREFIXES))
@@ -69,6 +107,7 @@ async def cmd_buy(_, message):
         
     item_name = " ".join(message.command[1:]).lower()
     
+    # Name se search (case-insensitive)
     item = await db["economy_shop"].find_one({"enabled": True, "name": {"$regex": f"^{item_name}$", "$options": "i"}})
     if not item:
         return await message.reply(f"❌ Item '<b>{item_name}</b>' not found in shop.", parse_mode=ParseMode.HTML)
@@ -103,9 +142,9 @@ async def cmd_buy(_, message):
     )
     
     await message.reply(
-        f"✅ <b>Successfully Purchased!</b>\n\n"
+        f"<blockquote>✅ <b>Successfully Purchased!</b>\n\n"
         f"📦 <b>Item:</b> {item.get('name')}\n"
-        f"💸 <b>Paid:</b> <code>{price:,}</code> $",
+        f"💸 <b>Paid:</b> <code>{price:,}</code> $</blockquote>",
         parse_mode=ParseMode.HTML
     )
 
@@ -127,14 +166,13 @@ async def cmd_gift(_, message):
         
     item_name = " ".join(message.command[1:]).lower()
     
-    # 1. Shop se item check karo
     item = await db["economy_shop"].find_one({"enabled": True, "name": {"$regex": f"^{item_name}$", "$options": "i"}})
     if not item:
         return await message.reply(f"❌ Item '<b>{item_name}</b>' not found.", parse_mode=ParseMode.HTML)
         
     item_id = item["item_id"]
     
-    # 2. Check karo ki kya sender ke paas ye item INVENTORY me hai?
+    # Check Inventory
     sender_inv = await db["economy_inventory"].find_one({
         "user_id": message.from_user.id, 
         "item_id": item_id,
@@ -142,20 +180,18 @@ async def cmd_gift(_, message):
     })
     
     if sender_inv:
-        # ✅ Inventory me hai, toh inventory se minus karo
+        # Inventory se minus
         await db["economy_inventory"].update_one(
             {"_id": sender_inv["_id"]},
             {"$inc": {"quantity": -1}}
         )
-        # Agar quantity 0 ho gayi toh delete kar do
         if sender_inv.get("quantity", 1) - 1 <= 0:
             await db["economy_inventory"].delete_one({"_id": sender_inv["_id"]})
             
-        source_text = "<i>(Sent from your inventory)</i>"
+        source_text = "<i>(Sent from inventory)</i>"
         cost_text = "0"
-    
     else:
-        # ❌ Inventory me nahi hai, toh paise kato
+        # Shop se buy karke gift
         price = int(item.get("price", 0))
         stock = int(item.get("stock", -1))
         
@@ -182,7 +218,7 @@ async def cmd_gift(_, message):
         source_text = "<i>(Bought from shop)</i>"
         cost_text = f"{price:,}"
 
-    # 3. Target ke inventory me add karo
+    # Target ko add karo
     await db["economy_inventory"].update_one(
         {"user_id": target.id, "item_id": item_id},
         {"$inc": {"quantity": 1}, "$set": {"name": item.get("name")}},
@@ -191,11 +227,11 @@ async def cmd_gift(_, message):
     
     sender_name = message.from_user.first_name or "Someone"
     await message.reply(
-        f"🎁 <b>Gift Sent!</b>\n\n"
+        f"<blockquote>🎁 <b>Gift Sent!</b>\n\n"
         f"👤 <b>From:</b> {sender_name}\n"
         f"🎯 <b>To:</b> <a href='tg://user?id={target.id}'>{target.first_name}</a>\n"
         f"📦 <b>Item:</b> {item.get('name')}\n"
-        f"💸 <b>Cost:</b> <code>{cost_text}</code> $ {source_text}",
+        f"💸 <b>Cost:</b> <code>{cost_text}</code> $ {source_text}</blockquote>",
         parse_mode=ParseMode.HTML
     )
 
