@@ -93,7 +93,7 @@ async def cb_friend_req(_, q):
         await q.message.edit_text("❌ <b>Request Declined.</b>", parse_mode=ParseMode.HTML)
         await q.answer("Declined.")
 
-# ─── TAG / T (MULTIPLE TAGS SUPPORT) ──────────────────────────────────────────
+# ─── TAG / T (FIXED USER NAME & TAG ALL) ──────────────────────────────────────
 @app.on_message(filters.command(["tag", "t"], prefixes=PREFIXES))
 async def cmd_tag(_, message):
     args = message.command[1:]
@@ -103,58 +103,63 @@ async def cmd_tag(_, message):
     sender_name = message.from_user.first_name or "Someone"
     sender_mention = _visible_mention(message.from_user.id, sender_name)
 
+    custom_text = ""
     tag_matches = []
-    custom_text_words = []
-    parsing_tags = True
 
-    # ── Step 1: Parse Multiple Tags ──
+    # ── TAG ALL ──
     if args[0].lower() == "all":
         friends = await get_friends(message.from_user.id)
         if not friends:
             return await message.reply("❌ You don't have any friends to tag.")
-        tag_matches = friends
-        custom_text_words = args[1:]
-        parsing_tags = False
-    else:
-        for word in args:
-            if parsing_tags:
-                friend = await get_friend_by_tag(message.from_user.id, word.lower())
-                if friend:
-                    # Fix purane records jisme target_name nahi hai
-                    t_name = friend.get("target_name")
-                    if not t_name or t_name == "User":
-                        try:
-                            u = await app.get_users(friend["target_id"])
-                            t_name = u.first_name or "User"
-                        except Exception:
-                            t_name = "User"
-                    friend["target_name"] = t_name
-                    tag_matches.append(friend)
-                else:
-                    parsing_tags = False
-                    custom_text_words.append(word)
+        
+        custom_text = " ".join(args[1:]).strip()
+        hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in friends])
+        
+        # Baka style format
+        if custom_text:
+            msg = f"{custom_text} - {sender_name}{hidden_tags}"
+        else:
+            msg = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ ᴀʟʟ ғʀɪᴇɴᴅs!{hidden_tags}"
+        
+        return await message.reply(msg, parse_mode=ParseMode.HTML)
+
+    # ── SPECIFIC TAGS ──
+    parsing_tags = True
+    custom_text_words = []
+
+    for word in args:
+        if parsing_tags:
+            friend = await get_friend_by_tag(message.from_user.id, word.lower())
+            if friend:
+                t_name = friend.get("target_name")
+                if not t_name or t_name == "User":
+                    try:
+                        u = await app.get_users(friend["target_id"])
+                        t_name = u.first_name or "User"
+                    except Exception:
+                        t_name = "User"
+                friend["target_name"] = t_name
+                tag_matches.append(friend)
             else:
+                parsing_tags = False
                 custom_text_words.append(word)
+        else:
+            custom_text_words.append(word)
 
     if not tag_matches:
         return await message.reply(f"❌ ɴᴏ ғʀɪᴇɴᴅ ғᴏᴜɴᴅ ᴡɪᴛʜ ᴛᴀɢ '{args[0]}'.", parse_mode=ParseMode.HTML)
 
     custom_text = " ".join(custom_text_words).strip()
-
-    # ── Step 2: Build Mentions ──
-    target_mentions = [_visible_mention(f["target_id"], f.get("target_name", "User")) for f in tag_matches]
+    target_mentions = [_visible_mention(f["target_id"], f["target_name"]) for f in tag_matches]
     hidden_tags = "".join([_hidden_mention(f["target_id"]) for f in tag_matches])
-    
     joined_mentions = ", ".join(target_mentions)
 
-    # ── Step 3: Format Message ──
     if custom_text:
-        display_text = f"{joined_mentions} {custom_text}"
+        msg = f"{joined_mentions} {custom_text}{hidden_tags}"
     else:
-        display_text = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ {joined_mentions}"
+        msg = f"🙈 {sender_mention} ᴛᴀɢɢᴇᴅ {joined_mentions}{hidden_tags}"
 
-    final_text = f"{display_text}{hidden_tags}"
-    await message.reply(final_text, parse_mode=ParseMode.HTML)
+    await message.reply(msg, parse_mode=ParseMode.HTML)
 
 # ─── CHANGE TAG ───────────────────────────────────────────────────────────────
 @app.on_message(filters.command("ctag", prefixes=PREFIXES))
@@ -190,7 +195,6 @@ async def cmd_all_friends(_, message):
     
     text = f"👥 <b>{message.from_user.first_name}'s ꜰʀɪᴇɴᴅꜱ ʟɪꜱᴛ:</b>\n\n"
     for f in friends:
-        # Yahan .get() use kiya hai taaki missing key se crash na ho
         t_name = f.get("target_name")
         if not t_name or t_name == "User":
             try:
