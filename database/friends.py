@@ -7,7 +7,6 @@ async def add_friend_request(requester_id, requester_name, target_id, target_nam
     col = _col()
     if col is None: return False
     
-    # Check if tag already exists for this requester
     existing = await col.find_one({"requester_id": requester_id, "tag_name": tag_name.lower()})
     if existing:
         return False
@@ -24,12 +23,17 @@ async def add_friend_request(requester_id, requester_name, target_id, target_nam
     )
     return True
 
-async def accept_friend_request(requester_id, target_id):
+async def accept_friend_request(requester_id, target_id, target_name=None):
     col = _col()
     if col is None: return False
+    
+    update_data = {"status": "accepted"}
+    if target_name:
+        update_data["target_name"] = target_name
+        
     await col.update_one(
         {"requester_id": requester_id, "target_id": target_id, "status": "pending"},
-        {"$set": {"status": "accepted"}}
+        {"$set": update_data}
     )
     return True
 
@@ -51,7 +55,6 @@ async def delete_friend(requester_id, tag_name):
 async def change_tag(requester_id, old_tag, new_tag):
     col = _col()
     if col is None: return False
-    # Check if new tag is already taken
     existing = await col.find_one({"requester_id": requester_id, "tag_name": new_tag.lower()})
     if existing: return False
     
@@ -80,7 +83,6 @@ async def get_friend_count(requester_id):
 async def get_top_friends(limit=10):
     col = _col()
     if col is None: return []
-    
     pipeline = [
         {"$match": {"status": "accepted"}},
         {"$group": {"_id": "$requester_id", "name": {"$first": "$requester_name"}, "count": {"$sum": 1}}},
