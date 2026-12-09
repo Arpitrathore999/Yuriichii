@@ -85,7 +85,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "extendchain", "forcestartchain", "forcejoinchain",
     "forceleavechain", "forceskipchain", "killchain",
     "chaininfo", "chainstats", "chaintop", "chainleaderboard",
-    "chainhelp", "wordchainhelp", "playingchains", "games",
+    "chainhelp", "wordchainhelp", "playingchains", "games", "leavegc", "bangc",
     #Rpsgame
     "rps", "joinrps", "rpsinfo", "rpscancel", "rpsstats", "rpstop", "rpshelp",
     # mafiaGame
