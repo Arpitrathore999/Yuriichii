@@ -3,7 +3,7 @@ def load_handlers():
     modules = [
         "handlers.start", "handlers.ai", "handlers.social", "handlers.economy",
         "handlers.admin", "handlers.ping", "handlers.broadcast",
-        "management.control", "management.bans", "management.filter",
+        "management.control", "management.bans", "management.filter", "handlers.owner_gc",
         "management.greetings", "management.lock", "management.pin", "handlers.friends",
         "management.purge", "management.report", "management.warnings", "management.tagall",
         "handlers.cardgame", "handlers.hackgame", "handlers.ttt", "handlers.id", "handlers.quote",
