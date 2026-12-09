@@ -55,7 +55,6 @@ async def cmd_bangc(_, message: Message):
         
     col = _banned_col()
     if col is not None:
-        # GC ko database me ban save karo
         await col.update_one(
             {"_id": chat_id},
             {"$set": {"banned": True}},
@@ -77,9 +76,8 @@ async def cmd_bangc(_, message: Message):
 # ══════════════════════════════════════════════════════════════════════════════
 #  AUTO-LEAVE GUARD (Banned GC Protection)
 # ══════════════════════════════════════════════════════════════════════════════
-@app.on_message(filters.new_chat_members, group=-50)
+@app.on_message(filters.new_chat_members, group=-99)
 async def guard_banned_groups(_, message: Message):
-    # Agar bot ko kisi group me add kiya jata hai
     if not message.new_chat_members:
         return
         
@@ -96,17 +94,12 @@ async def guard_banned_groups(_, message: Message):
     if col is None:
         return
         
-    # Check karo ki group banned list me hai ya nahi
     banned = await col.find_one({"_id": int(message.chat.id), "banned": True})
     
     if banned:
         try:
-            await app.send_message(
-                message.chat.id,
-                "🚫 <b>This group is banned by the Bot Owner.</b>\n<i>Leaving immediately...</i>",
-                parse_mode=ParseMode.HTML
-            )
-            await asyncio.sleep(1)
+            # Direct leave without sending message (to be safe from flood)
             await app.leave_chat(message.chat.id)
-        except Exception:
-            pass
+            print(f"[BAN GUARD] Auto-left banned group: {message.chat.id}", flush=True)
+        except Exception as e:
+            print(f"[BAN GUARD ERROR] {e}", flush=True)
