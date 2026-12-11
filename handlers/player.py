@@ -1,11 +1,11 @@
 
 # --------------------------------------------------------------------------------
 # Outlaw Music - Rich Web App Player
-# Spoiler Video + Rich Quote + Animated In-Message Button
+# Spoiler Video | Rich Quote | Animated In-Message Button
 # --------------------------------------------------------------------------------
 
-import asyncio
 import os
+import asyncio
 import aiohttp
 
 from pyrogram import filters
@@ -28,8 +28,6 @@ VIDEO_URL = (
     "VID_20261020_163531.mp4?updatedAt=1792494518151"
 )
 
-VIDEO_ID = "outlaw_player_video"
-
 BUTTON_STYLES = [
     "primary",  # Blue
     "danger",   # Red
@@ -46,11 +44,15 @@ COLOR_TASKS = {}
 # --------------------------------------------------------------------------------
 
 def get_bot_token():
-    token = getattr(app, "bot_token", None) or os.getenv("BOT_TOKEN")
+
+    token = (
+        getattr(app, "bot_token", None)
+        or os.getenv("BOT_TOKEN")
+    )
 
     if not token:
         raise RuntimeError(
-            "Bot token not found. Set BOT_TOKEN in environment variables."
+            "BOT_TOKEN not found in environment variables."
         )
 
     return token
@@ -61,6 +63,7 @@ def get_bot_token():
 # --------------------------------------------------------------------------------
 
 def player_url(chat_id: int) -> str:
+
     return (
         f"https://t.me/{PLAYER_BOT_USERNAME}/"
         f"{PLAYER_APP_SHORT_NAME}?startapp={chat_id}"
@@ -68,13 +71,15 @@ def player_url(chat_id: int) -> str:
 
 
 # --------------------------------------------------------------------------------
-# RICH MESSAGE CONTENT
+# RICH MESSAGE HTML
 # --------------------------------------------------------------------------------
 
 def build_rich_message(chat_id: int, style: str) -> dict:
 
     html = f"""
-<video src="tg://video?id={VIDEO_ID}" tg-spoiler></video>
+<figure>
+    <video src="{VIDEO_URL}" tg-spoiler></video>
+</figure>
 
 <h2>🌐 Web App Player</h2>
 
@@ -86,80 +91,92 @@ and enjoy seamless music playback with your chat room! 🎶
 <tg-button-row align="center">
     <tg-button
         type="url"
-        url="{player_url(chat_id)}"
-        style="{style}">
+        style="{style}"
+        url="{player_url(chat_id)}">
         ♫ 𝙊𝙋𝙀𝙉 𝙋𝙇𝘼𝙔𝙀𝙍
     </tg-button>
 </tg-button-row>
 """
 
     return {
-        "html": html,
-        "media": [
-            {
-                "id": VIDEO_ID,
-                "media": {
-                    "type": "video",
-                    "media": VIDEO_URL,
-                    "has_spoiler": True,
-                    "supports_streaming": True,
-                },
-            }
-        ],
+        "html": html
     }
 
 
 # --------------------------------------------------------------------------------
-# TELEGRAM BOT API REQUEST
+# TELEGRAM API REQUEST
 # --------------------------------------------------------------------------------
 
-async def telegram_request(session, method: str, payload: dict):
+async def telegram_request(
+    session,
+    method: str,
+    payload: dict
+):
 
     token = get_bot_token()
 
-    url = (
+    api_url = (
         f"https://api.telegram.org/"
         f"bot{token}/{method}"
     )
 
-    async with session.post(url, json=payload) as response:
+    async with session.post(
+        api_url,
+        json=payload
+    ) as response:
 
         try:
-            result = await response.json()
+            result = await response.json(
+                content_type=None
+            )
+
         except Exception:
             raise RuntimeError(
-                f"Telegram returned HTTP {response.status}"
+                f"Invalid Telegram API response: HTTP {response.status}"
             )
 
         if not result.get("ok"):
+
             raise RuntimeError(
-                result.get("description", "Unknown Telegram API error")
+                result.get(
+                    "description",
+                    "Unknown Telegram API error"
+                )
             )
 
         return result["result"]
 
 
 # --------------------------------------------------------------------------------
-# BUTTON COLOUR ANIMATION
+# BUTTON COLOR ANIMATION
 # --------------------------------------------------------------------------------
 
 async def animate_player_button(
     chat_id: int,
-    message_id: int,
+    message_id: int
 ):
 
-    task = asyncio.current_task()
+    current_task = asyncio.current_task()
 
     try:
-        async with aiohttp.ClientSession() as session:
+
+        timeout = aiohttp.ClientTimeout(total=40)
+
+        async with aiohttp.ClientSession(
+            timeout=timeout
+        ) as session:
 
             index = 0
 
             while True:
 
-                await asyncio.sleep(ANIMATION_INTERVAL)
+                await asyncio.sleep(
+                    ANIMATION_INTERVAL
+                )
 
-                index = (index + 1) % len(BUTTON_STYLES)
+                index = (
+                    index + 1
+                ) % len(BUTTON_STYLES)
 
                 style = BUTTON_STYLES[index]
 
@@ -171,23 +188,35 @@ async def animate_player_button(
                         "message_id": message_id,
                         "rich_message": build_rich_message(
                             chat_id,
-                            style,
-                        ),
-                    },
+                            style
+                        )
+                    }
+                )
+
+                print(
+                    f"[PLAYER] Chat {chat_id} "
+                    f"| Button color: {style}"
                 )
 
     except asyncio.CancelledError:
+
         raise
 
     except Exception as error:
+
         print(
             f"[PLAYER ANIMATION ERROR] "
             f"Chat: {chat_id} | {error}"
         )
 
     finally:
-        if COLOR_TASKS.get(chat_id) is task:
-            COLOR_TASKS.pop(chat_id, None)
+
+        if COLOR_TASKS.get(chat_id) is current_task:
+
+            COLOR_TASKS.pop(
+                chat_id,
+                None
+            )
 
 
 # --------------------------------------------------------------------------------
@@ -195,15 +224,25 @@ async def animate_player_button(
 # --------------------------------------------------------------------------------
 
 @app.on_message(
-    filters.command("player", prefixes=PREFIXES)
+    filters.command(
+        "player",
+        prefixes=PREFIXES
+    )
 )
-async def open_music_player(_, message: Message):
+async def open_music_player(
+    _,
+    message: Message
+):
 
     chat_id = message.chat.id
 
     try:
 
-        async with aiohttp.ClientSession() as session:
+        timeout = aiohttp.ClientTimeout(total=60)
+
+        async with aiohttp.ClientSession(
+            timeout=timeout
+        ) as session:
 
             result = await telegram_request(
                 session,
@@ -212,36 +251,47 @@ async def open_music_player(_, message: Message):
                     "chat_id": chat_id,
                     "rich_message": build_rich_message(
                         chat_id,
-                        "primary",
-                    ),
-                },
+                        "primary"
+                    )
+                }
             )
 
         message_id = result["message_id"]
 
-        # Stop the previous player animation in this chat.
+        # Cancel previous animation in this chat.
+
         old_task = COLOR_TASKS.get(chat_id)
 
         if old_task and not old_task.done():
+
             old_task.cancel()
 
-        # Start a new animation.
+            try:
+                await old_task
+
+            except asyncio.CancelledError:
+                pass
+
+        # Start new button animation.
+
         COLOR_TASKS[chat_id] = asyncio.create_task(
             animate_player_button(
                 chat_id,
-                message_id,
+                message_id
             )
         )
 
         print(
-            f"[PLAYER] Opened successfully "
+            f"[PLAYER] Successfully opened "
             f"| Chat: {chat_id} "
             f"| Message: {message_id}"
         )
 
     except Exception as error:
 
-        print(f"[PLAYER ERROR] {error}")
+        print(
+            f"[PLAYER ERROR] {error}"
+        )
 
         await message.reply_text(
             "❌ <b>Player could not be opened.</b>\n\n"
@@ -250,5 +300,5 @@ async def open_music_player(_, message: Message):
 
 
 # --------------------------------------------------------------------------------
-# END
+# END OF PLAYER MODULE
 # --------------------------------------------------------------------------------
