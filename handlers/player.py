@@ -13,7 +13,7 @@ from pyrogram import filters
 from pyrogram.types import InputMediaVideo, InputRichMessage, InputRichMessageMedia, Message
 
 from core.bot import app
-from utils.rich_ui import rich_button, rich_heading, rich_note
+from utils.rich_ui import rich_button, rich_heading
 
 logger = logging.getLogger(__name__)
 
@@ -112,12 +112,16 @@ def _build_rich_message(chat_id: int, file_id: str, button_style: str) -> InputR
         "and enjoy seamless music playback with your chat room! 🎶"
     )
     html = (
-        f'<video src="tg://video?id={VIDEO_MEDIA_ID}"></video>\n'
+        # Keep the title at the very top. Everything below it is grouped
+        # inside one Telegram block quote, as requested.
         f'{rich_heading("🌐 Web App Player", level=2)}\n'
-        f'{rich_note(description)}\n'
+        f'<blockquote>'
+        f'<video src="tg://video?id={VIDEO_MEDIA_ID}"></video>\n'
+        f'{description}\n'
         f'<tg-button-row align="center">'
         f'{rich_button("♫ 𝙊𝙋𝙀𝙉 𝙋𝙇𝘼𝙔𝙀𝙍", url=_player_url(chat_id), style=button_style)}'
         f'</tg-button-row>'
+        f'</blockquote>'
     )
     return InputRichMessage(
         html=html,
