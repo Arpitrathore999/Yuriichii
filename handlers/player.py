@@ -112,10 +112,10 @@ def _build_rich_message(chat_id: int, file_id: str, button_style: str) -> InputR
         "and enjoy seamless music playback with your chat room! 🎶"
     )
     html = (
-        # Keep the title at the very top. Everything below it is grouped
-        # inside one Telegram block quote, as requested.
-        f'{rich_heading("🌐 Web App Player", level=2)}\n'
+        # The heading, spoiler video, description and button all live
+        # inside the same quote block.
         f'<blockquote>'
+        f'{rich_heading("🌐 Web App Player", level=2)}\n'
         f'<video src="tg://video?id={VIDEO_MEDIA_ID}"></video>\n'
         f'{description}\n'
         f'<tg-button-row align="center">'
