@@ -1,25 +1,26 @@
-
 # --------------------------------------------------------------------------------
 # Outlaw Music - Rich Web App Player
-# Spoiler Video | Rich Quote | Animated In-Message Button
+# Spoiler video + Rich quote + animated in-message button
+# Uses the project's existing utils.rich_ui helpers.
 # --------------------------------------------------------------------------------
 
-import os
 import asyncio
-import aiohttp
+import logging
 
 from pyrogram import filters
-from pyrogram.types import Message
+from pyrogram.types import (
+    InputMediaVideo,
+    InputRichMessage,
+    InputRichMessageMedia,
+    Message,
+)
 
 from core.bot import app
+from utils.rich_ui import rich_button, rich_heading, rich_note
 
-
-# --------------------------------------------------------------------------------
-# CONFIGURATION
-# --------------------------------------------------------------------------------
+logger = logging.getLogger(__name__)
 
 PREFIXES = ["/", "!", "."]
-
 PLAYER_BOT_USERNAME = "OutlawXmusicBot"
 PLAYER_APP_SHORT_NAME = "web"
 
@@ -27,278 +28,140 @@ VIDEO_URL = (
     "https://ik.imagekit.io/klirlaxnf/"
     "VID_20261020_163531.mp4?updatedAt=1792494518151"
 )
+VIDEO_MEDIA_ID = "outlaw_player_video"
 
-BUTTON_STYLES = [
-    "primary",  # Blue
-    "danger",   # Red
-    "success",  # Green
-]
-
+BUTTON_STYLES = ("primary", "danger", "success")
 ANIMATION_INTERVAL = 4
 
-COLOR_TASKS = {}
+# One animation task per chat. A new /player command replaces the old task.
+_PLAYER_TASKS = {}
 
 
-# --------------------------------------------------------------------------------
-# BOT TOKEN
-# --------------------------------------------------------------------------------
-
-def get_bot_token():
-
-    token = (
-        getattr(app, "bot_token", None)
-        or os.getenv("BOT_TOKEN")
-    )
-
-    if not token:
-        raise RuntimeError(
-            "BOT_TOKEN not found in environment variables."
-        )
-
-    return token
-
-
-# --------------------------------------------------------------------------------
-# PLAYER URL
-# --------------------------------------------------------------------------------
-
-def player_url(chat_id: int) -> str:
-
+def _player_url(chat_id: int) -> str:
     return (
         f"https://t.me/{PLAYER_BOT_USERNAME}/"
         f"{PLAYER_APP_SHORT_NAME}?startapp={chat_id}"
     )
 
 
-# --------------------------------------------------------------------------------
-# RICH MESSAGE HTML
-# --------------------------------------------------------------------------------
+def _build_rich_message(chat_id: int, button_style: str) -> InputRichMessage:
+    """Build a Rich Message with a real video media binding.
 
-def build_rich_message(chat_id: int, style: str) -> dict:
-
-    html = f"""
-<figure>
-    <video src="{VIDEO_URL}" tg-spoiler></video>
-</figure>
-
-<h2>🌐 Web App Player</h2>
-
-<blockquote>
-Click the button below to open your synchronized music player
-and enjoy seamless music playback with your chat room! 🎶
-</blockquote>
-
-<tg-button-row align="center">
-    <tg-button
-        type="url"
-        style="{style}"
-        url="{player_url(chat_id)}">
-        ♫ 𝙊𝙋𝙀𝙉 𝙋𝙇𝘼𝙔𝙀𝙍
-    </tg-button>
-</tg-button-row>
-"""
-
-    return {
-        "html": html
-    }
-
-
-# --------------------------------------------------------------------------------
-# TELEGRAM API REQUEST
-# --------------------------------------------------------------------------------
-
-async def telegram_request(
-    session,
-    method: str,
-    payload: dict
-):
-
-    token = get_bot_token()
-
-    api_url = (
-        f"https://api.telegram.org/"
-        f"bot{token}/{method}"
+    The HTML references the media by its message-local tg:// ID.
+    InputMediaVideo carries the external URL and spoiler flag.
+    """
+    description = (
+        "Click the button below to open your synchronized music player "
+        "and enjoy seamless music playback with your chat room! 🎶"
     )
 
-    async with session.post(
-        api_url,
-        json=payload
-    ) as response:
+    html = (
+        f'<video src="tg://video?id={VIDEO_MEDIA_ID}"></video>\n'
+        f'{rich_heading("🌐 Web App Player", level=2)}\n'
+        f'{rich_note(description)}\n'
+        f'<tg-button-row align="center">'
+        f'{rich_button("♫ 𝙊𝙋𝙀𝙉 𝙋𝙇𝘼𝙔𝙀𝙍", url=_player_url(chat_id), style=button_style)}'
+        f'</tg-button-row>'
+    )
 
-        try:
-            result = await response.json(
-                content_type=None
+    video = InputMediaVideo(
+        media=VIDEO_URL,
+        has_spoiler=True,
+        supports_streaming=True,
+    )
+
+    return InputRichMessage(
+        html=html,
+        media=[
+            InputRichMessageMedia(
+                id=VIDEO_MEDIA_ID,
+                media=video,
             )
-
-        except Exception:
-            raise RuntimeError(
-                f"Invalid Telegram API response: HTTP {response.status}"
-            )
-
-        if not result.get("ok"):
-
-            raise RuntimeError(
-                result.get(
-                    "description",
-                    "Unknown Telegram API error"
-                )
-            )
-
-        return result["result"]
+        ],
+    )
 
 
-# --------------------------------------------------------------------------------
-# BUTTON COLOR ANIMATION
-# --------------------------------------------------------------------------------
+async def _send_rich_player(chat_id: int, button_style: str):
+    """Send via Kurigram's native Rich Message method."""
+    if not hasattr(app, "send_rich_message"):
+        raise RuntimeError(
+            "This installed Kurigram build does not expose "
+            "send_rich_message(). Update Kurigram to a build with "
+            "Telegram Bot API 10.2+ Rich Message support."
+        )
 
-async def animate_player_button(
-    chat_id: int,
-    message_id: int
-):
+    return await app.send_rich_message(
+        chat_id=chat_id,
+        rich_message=_build_rich_message(chat_id, button_style),
+    )
 
-    current_task = asyncio.current_task()
+
+async def _edit_rich_player(chat_id: int, message_id: int, button_style: str):
+    """Edit the Rich Message while keeping its video media binding."""
+    return await app.edit_message_text(
+        chat_id=chat_id,
+        message_id=message_id,
+        rich_message=_build_rich_message(chat_id, button_style),
+    )
+
+
+async def _animate_button(chat_id: int, message_id: int):
+    task = asyncio.current_task()
+    style_index = 0
 
     try:
+        while True:
+            await asyncio.sleep(ANIMATION_INTERVAL)
+            style_index = (style_index + 1) % len(BUTTON_STYLES)
 
-        timeout = aiohttp.ClientTimeout(total=40)
-
-        async with aiohttp.ClientSession(
-            timeout=timeout
-        ) as session:
-
-            index = 0
-
-            while True:
-
-                await asyncio.sleep(
-                    ANIMATION_INTERVAL
-                )
-
-                index = (
-                    index + 1
-                ) % len(BUTTON_STYLES)
-
-                style = BUTTON_STYLES[index]
-
-                await telegram_request(
-                    session,
-                    "editMessageText",
-                    {
-                        "chat_id": chat_id,
-                        "message_id": message_id,
-                        "rich_message": build_rich_message(
-                            chat_id,
-                            style
-                        )
-                    }
-                )
-
-                print(
-                    f"[PLAYER] Chat {chat_id} "
-                    f"| Button color: {style}"
-                )
+            await _edit_rich_player(
+                chat_id,
+                message_id,
+                BUTTON_STYLES[style_index],
+            )
 
     except asyncio.CancelledError:
-
         raise
-
-    except Exception as error:
-
-        print(
-            f"[PLAYER ANIMATION ERROR] "
-            f"Chat: {chat_id} | {error}"
+    except Exception:
+        logger.exception(
+            "[PLAYER] Button animation stopped for chat %s, message %s",
+            chat_id,
+            message_id,
         )
-
     finally:
-
-        if COLOR_TASKS.get(chat_id) is current_task:
-
-            COLOR_TASKS.pop(
-                chat_id,
-                None
-            )
+        if _PLAYER_TASKS.get(chat_id) is task:
+            _PLAYER_TASKS.pop(chat_id, None)
 
 
-# --------------------------------------------------------------------------------
-# /PLAYER COMMAND
-# --------------------------------------------------------------------------------
-
-@app.on_message(
-    filters.command(
-        "player",
-        prefixes=PREFIXES
-    )
-)
-async def open_music_player(
-    _,
-    message: Message
-):
-
+@app.on_message(filters.command("player", prefixes=PREFIXES))
+async def open_music_player(_, message: Message):
     chat_id = message.chat.id
 
+    # Stop any previous animation in this chat before creating a new player.
+    previous = _PLAYER_TASKS.get(chat_id)
+    if previous and not previous.done():
+        previous.cancel()
+        try:
+            await previous
+        except asyncio.CancelledError:
+            pass
+
     try:
+        sent = await _send_rich_player(chat_id, "primary")
 
-        timeout = aiohttp.ClientTimeout(total=60)
-
-        async with aiohttp.ClientSession(
-            timeout=timeout
-        ) as session:
-
-            result = await telegram_request(
-                session,
-                "sendRichMessage",
-                {
-                    "chat_id": chat_id,
-                    "rich_message": build_rich_message(
-                        chat_id,
-                        "primary"
-                    )
-                }
-            )
-
-        message_id = result["message_id"]
-
-        # Cancel previous animation in this chat.
-
-        old_task = COLOR_TASKS.get(chat_id)
-
-        if old_task and not old_task.done():
-
-            old_task.cancel()
-
-            try:
-                await old_task
-
-            except asyncio.CancelledError:
-                pass
-
-        # Start new button animation.
-
-        COLOR_TASKS[chat_id] = asyncio.create_task(
-            animate_player_button(
-                chat_id,
-                message_id
-            )
+        _PLAYER_TASKS[chat_id] = asyncio.create_task(
+            _animate_button(chat_id, sent.id)
         )
 
-        print(
-            f"[PLAYER] Successfully opened "
-            f"| Chat: {chat_id} "
-            f"| Message: {message_id}"
+        logger.info(
+            "[PLAYER] Rich player sent in chat %s (message %s)",
+            chat_id,
+            sent.id,
         )
 
-    except Exception as error:
-
-        print(
-            f"[PLAYER ERROR] {error}"
-        )
-
+    except Exception as exc:
+        logger.exception("[PLAYER] Could not open player")
         await message.reply_text(
             "❌ <b>Player could not be opened.</b>\n\n"
-            f"<code>{str(error)}</code>"
+            f"<code>{str(exc)[:1500]}</code>"
         )
-
-
-# --------------------------------------------------------------------------------
-# END OF PLAYER MODULE
-# --------------------------------------------------------------------------------
