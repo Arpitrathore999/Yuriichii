@@ -37,5 +37,4 @@ async def open_music_player(_, message: Message):
         "<b>🎧 Sylphira Music Player</b>\n\n"
         "Tap below to open the synchronized music room for this chat.",
         reply_markup=keyboard,
-        disable_web_page_preview=True,
     )
