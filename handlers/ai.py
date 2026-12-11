@@ -29,7 +29,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "addgif", "addcaption", "socialgifs", "socialcaptions",
     "clearsocialgifs", "clearsocialcaptions", "banbot", "botunban",
     # Bans
-    "ban", "unban", "kick", "mute", "tmute", "unmute",
+    "ban", "unban", "player", "kick", "mute", "tmute", "unmute",
     "sban", "tban", "dban", "smute", "dmute", "skick", "dkick",
     # Warnings
     "warn", "dwarn", "swarn", "warns", "warnings",
