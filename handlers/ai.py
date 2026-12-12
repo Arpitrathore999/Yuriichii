@@ -48,7 +48,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "purge", "spurge", "purgefrom", "purgeto",
     "del", "d", "delete",
     # Reports
-    "report", "reports", "admin",
+    "report", "reports", "admin", "uno", "player",
     # Control
     "promote", "demote", "adminlist", "add", "remove",
     # Tagall
