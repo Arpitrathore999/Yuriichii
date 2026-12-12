@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import os
 from datetime import datetime, timezone
+from typing import Optional
 
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode

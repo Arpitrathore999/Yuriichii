@@ -471,7 +471,7 @@ async def _next_player_prompt(game: CardGame, message: Message = None, header_te
         print(f"[CARDGAME prompt ERROR] {type(e).__name__}: {e}", flush=True)
         try:
             await _finish_game(game)
-        except:
+        except Exception:
             pass
 
 
@@ -567,7 +567,7 @@ async def card_flip(_, message: Message):
             game = get_game(message.chat.id)
             if game and game.state == "running":
                 await _next_player_prompt(game)
-        except:
+        except Exception:
             pass
 
 
@@ -689,7 +689,7 @@ async def _turn_timeout(game: CardGame, user_id: int, round_no: int):
         try:
             game.next_turn()
             await _next_player_prompt(game)
-        except:
+        except Exception:
             await _finish_game(game)
 
 

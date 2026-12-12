@@ -61,11 +61,11 @@ async def ping_cmd(client, message: Message):
     uptime  = str(timedelta(seconds=int(time.time() - BOT_START_TIME)))
 
     try:    cpu = psutil.cpu_percent(interval=0.5)
-    except: cpu = 0
+    except Exception: cpu = 0
 
     try:
         ram = psutil.Process(os.getpid()).memory_info().rss / 1024 / 1024
-    except:
+    except Exception:
         ram = 0
 
     try:
@@ -75,7 +75,7 @@ async def ping_cmd(client, message: Message):
             f"{disk.total // (1024**3)}GB "
             f"({disk.percent}%)"
         )
-    except:
+    except Exception:
         disk_str = "N/A"
 
     pytg = "N/A"
