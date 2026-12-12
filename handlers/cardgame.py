@@ -136,6 +136,18 @@ async def _credit_elara(amount: int) -> bool:
         return False
 
 
+def _cancel_turn_task(game: CardGame):
+    """Cancel the turn-timeout task, but never the task that is calling us.
+
+    _turn_timeout runs AS game.turn_task. Cancelling it from inside
+    (via _finish_round / _finish_game / _next_player_prompt) used to raise
+    CancelledError at the next await and silently freeze the game.
+    """
+    t = game.turn_task
+    if t and not t.done() and t is not asyncio.current_task():
+        t.cancel()
+
+
 async def _track(game: CardGame, msg):
     try:
         if msg and getattr(msg, "id", None):
@@ -463,8 +475,7 @@ async def _next_player_prompt(game: CardGame, message: Message = None, header_te
             
         await _track(game, m)
         
-        if game.turn_task and not game.turn_task.done():
-            game.turn_task.cancel()
+        _cancel_turn_task(game)
         game.turn_task = asyncio.create_task(_turn_timeout(game, current["user_id"], game.round))
         
     except Exception as e:
@@ -542,8 +553,7 @@ async def card_flip(_, message: Message):
             msg = mapping.get(reason, f"⚠️ {_esc(reason)}")
             return await message.reply(msg, parse_mode=ParseMode.HTML)
 
-        if game.turn_task and not game.turn_task.done():
-            game.turn_task.cancel()
+        _cancel_turn_task(game)
 
         if message.chat.type == ChatType.PRIVATE:
             try:
@@ -579,8 +589,7 @@ async def _finish_round(game: CardGame):
         if game.state != "running":
             return
 
-        if game.turn_task and not game.turn_task.done():
-            game.turn_task.cancel()
+        _cancel_turn_task(game)
         game.turn_task = None
 
         played = []
@@ -651,35 +660,51 @@ async def _turn_timeout(game: CardGame, user_id: int, round_no: int):
 
         player["misses"] = player.get("misses", 0) + 1
         miss_count = player["misses"]
+        max_auto = MAX_MISSES - 1  # 2 auto-flips allowed
 
-        if miss_count == 1:
+        if miss_count < MAX_MISSES:
             game.auto_flip_random(user_id)
-            header = f"⏰ <b>Timeout — Auto-Flip!</b>"
+            header = (
+                f"⏰ <b>Timeout — Auto-Flip!</b> ({player['mention']})\n"
+                f"⚠️ <b>Warning {miss_count}/{max_auto}</b> — "
+                f"{MAX_MISSES}ʀᴅ ᴍɪꜱꜱ ᴘᴀʀ ᴋɪᴄᴋ ʜᴏ ᴊᴀᴏɢᴇ."
+            )
             if game.all_played_this_round():
                 plays_text = _build_plays_text(game)
-                board_text = f"⏰ <b>Timeout — Auto-Flip!</b>\n\n🎯 <b>Round {game.round}</b>\n\n{plays_text}"
+                board_text = f"{header}\n\n🎯 <b>Round {game.round}</b>\n\n{plays_text}"
                 m = await app.send_message(game.chat_id, board_text, parse_mode=ParseMode.HTML)
                 await _track(game, m)
                 return await _finish_round(game)
             game.next_turn()
             await _next_player_prompt(game, message=None, header_text=header)
         else:
-            kicked_p = game.kick_player(user_id)
-            for _ in range(4):
-                ok2, _, idx2, val2 = game.auto_flip_random(user_id)
-                if not ok2:
-                    break
-            
-            header = f"👢 <b>Kicked — 2 Misses!</b>"
-            if len(game.players) == 0:
+            # 3rd miss → kicked, cannot win. Remaining player(s) continue / win.
+            game.kick_player(user_id)
+            header = f"👢 <b>{player['mention']} kicked — {MAX_MISSES} misses!</b>"
+
+            if len(game.players) <= 1:
+                winner_line = ""
+                if game.players:
+                    winner_line = f"\n🏆 {game.players[0]['mention']} ᴡɪɴꜱ ʙʏ ᴅᴇꜰᴀᴜʟᴛ!"
+                try:
+                    m = await app.send_message(
+                        game.chat_id, header + winner_line, parse_mode=ParseMode.HTML
+                    )
+                    await _track(game, m)
+                except Exception:
+                    pass
                 return await _finish_game(game)
+
             if game.all_played_this_round():
                 plays_text = _build_plays_text(game)
-                board_text = f"👢 <b>Kicked — 2 Misses!</b>\n\n🎯 <b>Round {game.round}</b>\n\n{plays_text}"
+                board_text = f"{header}\n\n🎯 <b>Round {game.round}</b>\n\n{plays_text}"
                 m = await app.send_message(game.chat_id, board_text, parse_mode=ParseMode.HTML)
                 await _track(game, m)
                 return await _finish_round(game)
-            game.next_turn()
+
+            # kick_player already moved turn_index onto the next player;
+            # make sure it's someone who hasn't played this round yet.
+            game.seek_unplayed()
             await _next_player_prompt(game, message=None, header_text=header)
 
     except asyncio.CancelledError:
@@ -701,8 +726,7 @@ async def _finish_game(game: CardGame):
         return
     game.state = "finished"
 
-    if game.turn_task and not game.turn_task.done():
-        game.turn_task.cancel()
+    _cancel_turn_task(game)
     game.turn_task = None
 
     all_participants = game.players + game.kicked
@@ -712,8 +736,10 @@ async def _finish_game(game: CardGame):
         remove_game(game.chat_id)
         return
 
-    max_points = max(game.total_points.values()) if game.total_points else 0
-    tied = [p for p in all_participants if game.total_points.get(p["user_id"], 0) == max_points]
+    # Kicked players can never win — winner comes from the remaining players.
+    pool = list(game.players) or all_participants
+    max_points = max(game.total_points.get(p["user_id"], 0) for p in pool)
+    tied = [p for p in pool if game.total_points.get(p["user_id"], 0) == max_points]
     winner = random.choice(tied) if tied else None
 
     if not winner:
@@ -760,7 +786,7 @@ async def _finish_game(game: CardGame):
 
     final_lines = "\n".join(
         f"• {p['mention']} — <code>{game.total_points.get(p['user_id'], 0)}</code>" +
-        (" <i>(kicked — auto)</i>" if game.is_kicked(p["user_id"]) else "")
+        (" <i>(kicked)</i>" if game.is_kicked(p["user_id"]) else "")
         for p in all_participants
     )
 
