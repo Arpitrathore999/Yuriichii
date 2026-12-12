@@ -23,7 +23,7 @@ GAME_FEE_PERCENT = 0.10      # 10% fee (normal winner)
 KICKED_FEE_PERCENT = 0.30    # ✅ 30% fee (kicked player wins)
 WINNER_XP = 100
 LOSER_XP = 10
-MAX_MISSES = 2               # ✅ 1st = auto-flip+warning, 2nd = auto-flip+kick
+MAX_MISSES = 3               # ✅ misses 1-2 = auto-flip (+warning), 3rd miss = kick (opponent wins)
 TOTAL_ROUNDS = 4
 CARD_LABELS = ["a", "b", "c", "d"]
 
@@ -158,6 +158,17 @@ class CardGame:
         if not self.players:
             return
         self.turn_index = (self.turn_index + 1) % len(self.players)
+
+    def seek_unplayed(self):
+        """Move turn_index to the next active player who hasn't played this round."""
+        n = len(self.players)
+        if n == 0:
+            return
+        self.turn_index %= n
+        for _ in range(n):
+            if self.players[self.turn_index]["user_id"] not in self.round_plays:
+                return
+            self.turn_index = (self.turn_index + 1) % n
 
     def reset_round_plays(self):
         self.round_plays = {}
