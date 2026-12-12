@@ -28,7 +28,7 @@ async def _load_wordseek_dictionary():
         from core.wordseek_engine import ensure_dictionary_loaded, dict_stats
         await ensure_dictionary_loaded()
         stats = dict_stats()
-        print(f"[WordSeek] dict ready...", flush=True)
+        print(f"[WordSeek] dict ready: {stats}", flush=True)
     except Exception as e:
         print(f"[WordSeek] dict load failed: {type(e).__name__}: {e}", flush=True)
 
