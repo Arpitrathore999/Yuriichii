@@ -57,7 +57,10 @@ _web_started = False
 
 
 async def _web_index(_request):
-    return web.Response(text="UNO web app is running.")
+    # "/" also opens the game, so the Mini App works whatever URL is set in BotFather
+    if WEB_FILE.exists():
+        return web.FileResponse(WEB_FILE, headers={"Cache-Control": "no-cache"})
+    return web.Response(text="UNO web app is running, but webapp/uno-game.html is missing.")
 
 
 async def _web_game(_request):
