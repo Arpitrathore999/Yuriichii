@@ -15,7 +15,7 @@ SHOP_IMAGE = "https://carder.top/imagens/1796555910997-419159162.jpg"
 # ══════════════════════════════════════════════════════════════════════════════
 #  /shop (Premium UI without ID)
 # ══════════════════════════════════════════════════════════════════════════════
-@app.on_message(filters.command(["shop", "store", "items"], prefixes=PREFIXES))
+@app.on_message(filters.command(["store", "items"], prefixes=PREFIXES))
 async def cmd_shop(_, message):
     items = await get_items()
     
