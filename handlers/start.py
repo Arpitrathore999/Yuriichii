@@ -1,7 +1,7 @@
 # --------------------------------------------------------------------------------
 #  Elara AI Bot © 2026
 #  handlers/start.py — Rich HTML + Tables + 3 Prefixes + Inline Image
-#  ✅ UPDATED: All 9 games, Removed trailing emojis from Welcome Keyboard
+#  ✅ UPDATED: All 12 games, Removed trailing emojis from Welcome Keyboard
 # --------------------------------------------------------------------------------
 
 PREFIXES = ["/", "!", "."]
@@ -9,6 +9,7 @@ PREFIXES = ["/", "!", "."]
 import asyncio
 import json
 import os
+import re
 from urllib.request import Request, urlopen
 
 from pyrogram import enums, filters
@@ -110,7 +111,7 @@ def _rich_welcome(user) -> str:
 <table>
 <tr><th>ꜰᴇᴀᴛᴜʀᴇ</th><th>ᴅᴇᴛᴀɪʟꜱ</th></tr>
 <tr><td>🤖 <b>AI ᴄʜᴀᴛ</b></td><td>ɴᴀᴛᴜʀᴀʟ ᴀɪ ɪɴᴛᴇʀᴀᴄᴛɪᴏɴꜱ</td></tr>
-<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>9 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💕 <b>ꜱᴏᴄɪᴀʟ</b></td><td>ʜᴜɢ, ᴋɪꜱꜱ, ᴀɴᴅ ᴍᴀɴʏ ᴍᴏʀᴇ</td></tr>
 <tr><td>💰 <b>ᴇᴄᴏɴᴏᴍʏ</b></td><td>ʀᴏʙ, ᴋɪʟʟ, ᴛᴏᴘ ʀᴀɴᴋ</td></tr>
 <tr><td>🤫 <b>ᴡʜɪꜱᴘᴇʀ</b></td><td>ᴘʀɪᴠᴀᴛᴇ ᴏɴᴇ-ᴛɪᴍᴇ ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
@@ -155,7 +156,7 @@ def _rich_help() -> str:
 <table>
 <tr><th>ᴄᴀᴛᴇɢᴏʀʏ</th><th>ᴅᴇꜱᴄʀɪᴘᴛɪᴏɴ</th></tr>
 <tr><td>🤖 <b>AI & WHISPER</b></td><td>ᴄʜᴀᴛ, ᴡʜɪꜱᴘᴇʀ</td></tr>
-<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>9 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💕 <b>ꜱᴏᴄɪᴀʟ</b></td><td>ꜰᴜɴ ɪɴᴛᴇʀᴀᴄᴛɪᴏɴꜱ</td></tr>
 <tr><td>💰 <b>ᴇᴄᴏɴᴏᴍʏ</b></td><td>ᴇᴅᴏʟʟᴇʀꜱ, ʀᴏʙ, ᴋɪʟʟ, ᴛᴏᴘ</td></tr>
 <tr><td>🛡️ <b>ᴍᴀɴᴀɢᴇᴍᴇɴᴛ</b></td><td>ɢʀᴏᴜᴘ ᴀᴅᴍɪɴ ᴛᴏᴏʟꜱ</td></tr>
@@ -492,7 +493,7 @@ def _rich_about() -> str:
 <tr><th>ꜰᴇᴀᴛᴜʀᴇ</th><th>ᴅᴇᴛᴀɪʟꜱ</th></tr>
 <tr><td>💬 ᴄʜᴀᴛ</td><td>ɴᴀᴛᴜʀᴀʟ ᴀɪ ᴄᴏɴᴠᴇʀꜱᴀᴛɪᴏɴ</td></tr>
 <tr><td>🧠 ᴍᴇᴍᴏʀʏ</td><td>ʀᴇᴄᴇɴᴛ ᴄʜᴀᴛ ᴄᴏɴᴛᴇxᴛ</td></tr>
-<tr><td>🎮 ɢᴀᴍᴇꜱ</td><td>9 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 ɢᴀᴍᴇꜱ</td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💰 ᴇᴄᴏɴᴏᴍʏ</td><td>ᴇᴅᴏʟʟᴇʀꜱ ɢᴀᴍᴇ</td></tr>
 <tr><td>🤫 ᴡʜɪꜱᴘᴇʀ</td><td>ᴘʀɪᴠᴀᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
 </table>
@@ -503,7 +504,7 @@ def _rich_about() -> str:
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  🎮 GAMES — ALL 9 ELARA GAMES
+#  🎮 GAMES — ALL 12 ELARA GAMES
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _rich_games() -> str:
@@ -525,6 +526,9 @@ def _rich_games() -> str:
 <tr><td>🎭 <b>ᴍᴀꜰɪᴀ</b></td><td>ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ</td></tr>
 <tr><td>🎨 <b>ᴘɪxᴇʟ ʙᴀᴛᴛʟᴇ</b></td><td>ᴛᴇʀʀɪᴛᴏʀʏ ᴄᴀᴘᴛᴜʀᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td>🎭 <b>ꜱʜᴀᴅᴏᴡ ꜱʏɴᴅɪᴄᴀᴛᴇ</b></td><td>ʀᴀᴊᴀ-ᴍᴀɴᴛʀɪ-ᴄʜᴏʀ-ꜱɪᴘᴀʜɪ</td></tr>
+<tr><td>🔠 <b>ᴡᴏʀᴅ ɢʀɪᴅ</b></td><td>ꜰɪɴᴅ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ ɪɴ ᴀ ɢʀɪᴅ</td></tr>
+<tr><td>🎴 <b>ᴜɴᴏ</b></td><td>ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
+<tr><td>♟ <b>ᴄʜᴇꜱꜱ</b></td><td>ᴄʟᴀꜱꜱɪᴄ ᴄʜᴇꜱꜱ ᴍᴀᴛᴄʜ</td></tr>
 </table>
 </details>
 
@@ -600,7 +604,7 @@ def _rich_game_ttt() -> str:
 <tr><td><code>/ttt 500 gems</code></td><td>ɢᴇᴍꜱ ʙᴇᴛ</td></tr>
 <tr><td>⚔️ ᴊᴏɪɴ ɢᴀᴍᴇ</td><td>ᴛᴀᴘ ʙᴜᴛᴛᴏɴ ᴛᴏ ᴊᴏɪɴ</td></tr>
 <tr><td>ᴛᴀᴘ ʙᴏᴀʀᴅ</td><td>ᴍᴀᴋᴇ ʏᴏᴜʀ ᴍᴏᴠᴇ</td></tr>
-<tr><td><code>/leaders</code></td><td>ᴄᴏᴍʙɪɴᴇᴅ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
+<tr><td><code>/leaders</code></td><td>ᴄᴀʀᴅ • ʜᴀᴄᴋ • ᴜɴᴏ • ᴄʜᴇꜱꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅꜱ</td></tr>""",
         "💡 ᴇɴᴛʀʏ: 100 - 500,000 • 2 ᴍɪɴ ʟᴏʙʙʏ • 60ꜱ ᴛᴜʀɴ"
     )
 
@@ -632,7 +636,7 @@ def _rich_game_card() -> str:
 <tr><td><code>/flip b</code></td><td>ꜰʟɪᴘ ᴄᴀʀᴅ ʙ</td></tr>
 <tr><td><code>/flip c</code></td><td>ꜰʟɪᴘ ᴄᴀʀᴅ ᴄ</td></tr>
 <tr><td><code>/flip d</code></td><td>ꜰʟɪᴘ ᴄᴀʀᴅ ᴅ</td></tr>
-<tr><td><code>/leaders</code></td><td>ᴄᴏᴍʙɪɴᴇᴅ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
+<tr><td><code>/leaders</code></td><td>ᴄᴀʀᴅ • ʜᴀᴄᴋ • ᴜɴᴏ • ᴄʜᴇꜱꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅꜱ</td></tr>""",
         "💰 ᴇɴᴛʀʏ: 100 - 500,000 • 4 ᴄᴀʀᴅꜱ ᴘᴇʀ ᴘʟᴀʏᴇʀ • 4 ʀᴏᴜɴᴅꜱ • ᴛɪᴍᴇᴏᴜᴛ = ᴀᴜᴛᴏ-ꜰʟɪᴘ"
     )
 
@@ -702,6 +706,44 @@ def _rich_game_shadow() -> str:
     )
 
 
+def _rich_game_wordgrid() -> str:
+    return _game_page(
+        "🔠 ᴡᴏʀᴅ ɢʀɪᴅ",
+        "ꜰɪɴᴅ ᴀʟʟ 10 ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ ɪɴ ᴛʜᴇ ʟᴇᴛᴛᴇʀ ɢʀɪᴅ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>/new</code></td><td>ɴᴏʀᴍᴀʟ ꜰʀᴇᴇ ɢᴀᴍᴇ</td></tr>
+<tr><td><code>/new_hard</code></td><td>ʜᴀʀᴅ ꜰʀᴇᴇ ɢᴀᴍᴇ</td></tr>
+<tr><td><code>/grid &lt;amount&gt;</code></td><td>ɴᴏʀᴍᴀʟ ᴡᴀɢᴇʀ ɢᴀᴍᴇ</td></tr>
+<tr><td><code>/gridhard &lt;amount&gt;</code></td><td>ʜᴀʀᴅ ᴡᴀɢᴇʀ ɢᴀᴍᴇ</td></tr>
+<tr><td>ᴛʏᴘᴇ ᴡᴏʀᴅ</td><td>ꜱᴇɴᴅ ᴛʜᴇ ᴇxᴀᴄᴛ ᴡᴏʀᴅ ɪɴ ɢʀᴏᴜᴘ</td></tr>
+<tr><td><code>/hint</code></td><td>1 ꜰʀᴇᴇ ʜɪɴᴛ ᴅᴀɪʟʏ (ᴇxᴛʀᴀ 500 $)</td></tr>
+<tr><td><code>/gridtop</code></td><td>ᴛᴏᴘ 10 ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/gridstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/gridhelp</code></td><td>ꜰᴜʟʟ ʀᴜʟᴇꜱ</td></tr>""",
+        "🔄 ᴛᴀᴘ <b>ʀᴇꜰʀᴇꜱʜ ɢʀɪᴅ</b> ᴛᴏ ᴍᴀʀᴋ ꜰᴏᴜɴᴅ ᴡᴏʀᴅꜱ • 💰 ᴡᴀɢᴇʀ ᴡɪɴɴᴇʀ ɢᴇᴛꜱ 90% ᴏꜰ ᴛʜᴇ ᴘᴏᴏʟ • ⏳ 30 ᴍɪɴ ɪᴅʟᴇ = ʀᴏᴜɴᴅ ᴇɴᴅꜱ"
+    )
+
+
+def _rich_game_uno() -> str:
+    return _game_page(
+        "🎴 ᴜɴᴏ",
+        "ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — ᴘʟᴀʏ ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>/uno</code></td><td>ɴᴇᴡ ʀᴏᴏᴍ ᴡɪᴛʜ ᴘʟᴀʏ ʙᴜᴛᴛᴏɴ</td></tr>
+<tr><td>ᴛᴀᴘ <b>ᴘʟᴀʏ ᴜɴᴏ</b></td><td>ᴊᴏɪɴ ᴛʜᴇ ʀᴏᴏᴍ ɪɴ ᴛʜᴇ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
+<tr><td><code>/leaders</code></td><td>ᴛᴀᴘ 🎴 ᴜɴᴏ ꜰᴏʀ ᴛʜᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
+        "🏆 ʀᴇᴡᴀʀᴅꜱ (2+ ʀᴇᴀʟ ᴘʟᴀʏᴇʀꜱ): 🥇 1,000 $ + 200 ᴇxᴘ • 🥈 500 $ + 150 ᴇxᴘ • 🥉 250 $ + 100 ᴇxᴘ • 4ᴛʜ 50 ᴇxᴘ\n📊 ᴡɪɴꜱ & ꜱᴛʀᴇᴀᴋꜱ ᴀʀᴇ ᴏɴ ᴛʜᴇ <code>/leaders</code> ʙᴏᴀʀᴅ"
+    )
+
+
+def _rich_game_chess() -> str:
+    return _game_page(
+        "♟ ᴄʜᴇꜱꜱ",
+        "ᴄʟᴀꜱꜱɪᴄ ᴄʜᴇꜱꜱ ᴍᴀᴛᴄʜ ʙᴇᴛᴡᴇᴇɴ ᴘʟᴀʏᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>/chess</code></td><td>ꜱᴛᴀʀᴛ ᴀ ᴄʜᴇꜱꜱ ɢᴀᴍᴇ</td></tr>
+<tr><td><code>/leaders</code></td><td>ᴛᴀᴘ ♟ ᴄʜᴇꜱꜱ ꜰᴏʀ ᴛʜᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
+        "📊 ᴡɪɴꜱ, ᴅʀᴀᴡꜱ ᴀɴᴅ ɢᴀᴍᴇꜱ ᴘʟᴀʏᴇᴅ ᴀʀᴇ ᴛʀᴀᴄᴋᴇᴅ ᴏɴ ᴛʜᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ"
+    )
+
+
 # ══════════════════════════════════════════════════════════════════════════════
 #  KEYBOARDS
 # ══════════════════════════════════════════════════════════════════════════════
@@ -745,7 +787,7 @@ _HELP_KB = InlineKeyboardMarkup([
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [
-        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (9)", callback_data="elara:games",
+        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (12)", callback_data="elara:games",
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [InlineKeyboardButton("⌯ ʜᴏᴍᴇ ⌯", callback_data="elara:home",
@@ -810,7 +852,7 @@ def _mg_subpage_kb() -> InlineKeyboardMarkup:
     ])
 
 
-# 🎮 GAMES KEYBOARD — All 9 games
+# 🎮 GAMES KEYBOARD — All 12 games
 _GAMES_KB = InlineKeyboardMarkup([
     [
         InlineKeyboardButton("🎯 ᴡᴏʀᴅꜱᴇᴇᴋ", callback_data="elara:game_wordseek",
@@ -839,6 +881,14 @@ _GAMES_KB = InlineKeyboardMarkup([
     [
         InlineKeyboardButton("🎭 ꜱʜᴀᴅᴏᴡ ꜱʏɴᴅɪᴄᴀᴛᴇ", callback_data="elara:game_shadow",
                              style=enums.ButtonStyle.DANGER),
+        InlineKeyboardButton("🔠 ᴡᴏʀᴅ ɢʀɪᴅ", callback_data="elara:game_wordgrid",
+                             style=enums.ButtonStyle.PRIMARY),
+    ],
+    [
+        InlineKeyboardButton("🎴 ᴜɴᴏ", callback_data="elara:game_uno",
+                             style=enums.ButtonStyle.SUCCESS),
+        InlineKeyboardButton("♟ ᴄʜᴇꜱꜱ", callback_data="elara:game_chess",
+                             style=enums.ButtonStyle.PRIMARY),
     ],
     [
         InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="elara:help",
@@ -868,22 +918,51 @@ def _game_subpage_kb() -> InlineKeyboardMarkup:
 #  SEND HELPERS
 # ══════════════════════════════════════════════════════════════════════════════
 
+_BOT_API_STYLES = ("primary", "success", "danger")
+
+
 def _kb_to_dict(kb):
-    return {
-        "inline_keyboard": [
-            [
-                {
-                    "text": b.text,
-                    **({"url": b.url} if b.url else {}),
-                    **({"callback_data": b.callback_data} if b.callback_data else {}),
-                    **({"style": getattr(getattr(b, "style", None), "value", b.style)}
-                       if getattr(b, "style", None) else {}),
-                }
-                for b in row
-            ]
-            for row in kb.inline_keyboard
-        ]
-    }
+    """InlineKeyboardMarkup → Bot API dict (only styles the Bot API knows)."""
+    rows = []
+    for row in kb.inline_keyboard:
+        out_row = []
+        for b in row:
+            item = {"text": b.text}
+            if b.url:
+                item["url"] = b.url
+            if b.callback_data:
+                item["callback_data"] = b.callback_data
+            style = getattr(getattr(b, "style", None), "value", None)
+            if style in _BOT_API_STYLES:
+                item["style"] = style
+            out_row.append(item)
+        rows.append(out_row)
+    return {"inline_keyboard": rows}
+
+
+def _plain_html(html: str) -> str:
+    """Rich HTML (<details>/<table>/<img>) → plain Telegram HTML.
+
+    Used when sendRichMessage / edit fails: Telegram's normal HTML mode rejects
+    <table>, <details>, <summary>, <tr> ... so the old fallback sent nothing."""
+    h = re.sub(r"<img[^>]*/?>\s*", "", html)
+    h = re.sub(r"</?details[^>]*>", "", h)
+    h = re.sub(r"<summary>(.*?)</summary>", r"<b>\1</b>\n", h, flags=re.S)
+    h = re.sub(r"<tr>\s*<th>.*?</tr>", "", h, flags=re.S)          # header rows
+
+    def _row(m):
+        cells = [c.strip() for c in re.findall(r"<td[^>]*>(.*?)</td>", m.group(0), flags=re.S)]
+        return "• " + " — ".join(cells) + "\n"
+
+    h = re.sub(r"<tr>.*?</tr>", _row, h, flags=re.S)
+    h = re.sub(r"</?table[^>]*>", "", h)
+    h = re.sub(r"\n{3,}", "\n\n", h)
+    return h.strip()
+
+
+def _first_image(html: str):
+    m = re.search(r'<img[^>]*src="([^"]+)"', html)
+    return m.group(1) if m else None
 
 
 async def _send_rich(chat_id, html, kb, image=None):
@@ -897,17 +976,24 @@ async def _send_rich(chat_id, html, kb, image=None):
     if result.get("ok"):
         return
 
-    print(f"[rich] failed: {result.get('description')}")
+    print(f"[rich] failed: {result.get('description')}", flush=True)
 
+    plain = _plain_html(html)
+    img = image or _first_image(html)
     try:
-        import re
-        clean_html = re.sub(r"<img[^>]*/?>", "", html)
+        if img and len(plain) <= 1000:
+            try:
+                return await bot.send_photo(
+                    chat_id, img, caption=plain, reply_markup=kb, parse_mode=ParseMode.HTML,
+                )
+            except Exception as e:
+                print(f"[rich-fallback photo] failed: {e}", flush=True)
         return await bot.send_message(
-            chat_id, clean_html, reply_markup=kb, parse_mode=ParseMode.HTML,
+            chat_id, plain, reply_markup=kb, parse_mode=ParseMode.HTML,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
     except Exception as e:
-        print(f"[rich-fallback] failed: {e}")
+        print(f"[rich-fallback] failed: {e}", flush=True)
         return None
 
 
@@ -922,9 +1008,11 @@ async def _edit_rich(msg, html, kb):
         result = await _bot_api("editMessageText", payload)
         if result.get("ok"):
             return
+        print(f"[rich edit] failed: {result.get('description')}", flush=True)
     except Exception:
         pass
 
+    plain = _plain_html(html)
     try:
         if getattr(msg, "photo", None):
             try:
@@ -932,17 +1020,17 @@ async def _edit_rich(msg, html, kb):
             except Exception:
                 pass
             await bot.send_message(
-                msg.chat.id, html, reply_markup=kb,
+                msg.chat.id, plain, reply_markup=kb,
                 parse_mode=ParseMode.HTML,
                 link_preview_options=LinkPreviewOptions(is_disabled=True),
             )
             return
         await msg.edit_text(
-            html, reply_markup=kb, parse_mode=ParseMode.HTML,
+            plain, reply_markup=kb, parse_mode=ParseMode.HTML,
             link_preview_options=LinkPreviewOptions(is_disabled=True),
         )
     except Exception as e:
-        print(f"[edit] failed: {e}")
+        print(f"[edit] failed: {e}", flush=True)
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -1000,6 +1088,7 @@ async def games_handler(_, message: Message):
     r"^elara:(home|help|about|social|ai|economy|management|games|"
     r"game_wordseek|game_wordchain|game_ttt|game_hack|game_card|"
     r"game_rps|game_mafia|game_pixel|game_shadow|"
+    r"game_wordgrid|game_uno|game_chess|"
     r"mg_admin|mg_bans|mg_filters|mg_greetings|mg_locks|mg_pins|"
     r"mg_purges|mg_reports|mg_warnings|mg_tag|close)$"
 ))
@@ -1067,6 +1156,9 @@ async def cb(_, q: CallbackQuery):
         "game_mafia":     _rich_game_mafia,
         "game_pixel":     _rich_game_pixel,
         "game_shadow":    _rich_game_shadow,
+        "game_wordgrid":  _rich_game_wordgrid,
+        "game_uno":       _rich_game_uno,
+        "game_chess":     _rich_game_chess,
     }
 
     if d in game_pages:
