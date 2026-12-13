@@ -19,6 +19,7 @@ from core.bot import app
 from core.quotly import (
     build_message_dict,
     crop_to_strip,
+    flatten_png,
     generate_quote_png,
     png_to_webp,
 )
@@ -52,48 +53,38 @@ def _parse_args(raw: list[str]):
 
 
 async def _collect_range(message: Message, count: int) -> list[Message]:
-    """Return the replied-to message plus up to N older/newer messages."""
+    """Return the replied-to message plus up to N older/newer messages.
+
+    Bots are not allowed to call get_chat_history, so neighbours are fetched
+    by message id with get_messages (works for bots in groups).
+    """
     replied = message.reply_to_message
     if not replied:
         return []
 
     targets = [replied]
+    if count == 0:
+        return targets
+
     chat_id = message.chat.id
-
     if count < 0:
-        # get_chat_history walks backwards from offset_id, so this correctly
-        # collects messages older than the replied-to message.
-        try:
-            older = []
-            async for item in app.get_chat_history(
-                chat_id,
-                offset_id=replied.id,
-                limit=abs(count),
-            ):
-                if item and item.id < replied.id:
-                    older.append(item)
-                    if len(older) >= abs(count):
-                        break
-            targets = list(reversed(older)) + targets
-        except Exception as exc:
-            print(f"[QUOTE history older] {type(exc).__name__}: {exc}", flush=True)
+        ids = [i for i in range(replied.id - abs(count), replied.id) if i > 0]
+    else:
+        ids = [i for i in range(replied.id + 1, replied.id + count + 1) if i != message.id]
+    if not ids:
+        return targets
 
-    elif count > 0:
-        # Start the backwards history iterator just above the desired window,
-        # then keep only messages newer than the replied-to message.
-        try:
-            newer = []
-            async for item in app.get_chat_history(
-                chat_id,
-                offset_id=replied.id + count + 1,
-                limit=count + 1,
-            ):
-                if item and item.id > replied.id:
-                    newer.append(item)
-            newer.sort(key=lambda item: item.id)
-            targets.extend(newer[:count])
-        except Exception as exc:
-            print(f"[QUOTE history newer] {type(exc).__name__}: {exc}", flush=True)
+    try:
+        fetched = await app.get_messages(chat_id, ids)
+        if not isinstance(fetched, list):
+            fetched = [fetched]
+        extra = [m for m in fetched
+                 if m and not getattr(m, "empty", False) and not getattr(m, "service", None)
+                 and m.id != message.id]
+        extra.sort(key=lambda m: m.id)
+        targets = extra + targets if count < 0 else targets + extra
+    except Exception as exc:
+        print(f"[QUOTE history] {type(exc).__name__}: {exc}", flush=True)
 
     return targets
 
@@ -129,7 +120,7 @@ async def _send_quote(message: Message, png: bytes, *, as_image: bool = False) -
     if as_image:
         temp = tempfile.NamedTemporaryFile(delete=False, suffix=".png")
         try:
-            temp.write(png)
+            temp.write(flatten_png(png))
             temp.close()
             await message.reply_photo(photo=temp.name)
         finally:
@@ -211,7 +202,7 @@ async def quote_cmd(_, message: Message):
         png = await generate_quote_png(payload)
         if not png:
             return await message.reply(
-                "❌ <b>ǫᴜᴏᴛᴇ sᴇʀᴠɪᴄᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ. ᴛʀʏ ᴀɢᴀɪɴ ʟᴀᴛᴇʀ.</b>",
+                "❌ <b>ǫᴜᴏᴛᴇ ʀᴇɴᴅᴇʀ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ᴀɢᴀɪɴ.</b>",
                 parse_mode=ParseMode.HTML,
             )
 
