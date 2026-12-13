@@ -11,7 +11,7 @@ import random
 from datetime import datetime, timezone
 
 from pyrogram import filters
-from pyrogram.enums import ChatType, ParseMode
+from pyrogram.enums import ButtonStyle, ChatType, ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import config
@@ -898,91 +898,111 @@ async def _finish_game(game: CardGame):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /leaders
+#  /leaders — 🃏 Card · 🛸 Hack · 🎴 Uno · ♟ Chess
+#  Uno / Chess read core.leaderboard (collections lb_uno, lb_chess).
+#  Chess needs no change here: just call record_result("chess", ...) from the
+#  chess module and the ♟ tab fills up by itself.
 # ══════════════════════════════════════════════════════════════════════════════
+_LB_TABS = [
+    ("card",  "🃏 ᴄᴀʀᴅ"),
+    ("hack",  "🛸 ʜᴀᴄᴋ"),
+    ("uno",   "🎴 ᴜɴᴏ"),
+    ("chess", "♟ ᴄʜᴇꜱꜱ"),
+]
+_LB_TITLES = {
+    "card":  "🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+    "hack":  "🛸 <b>ʜᴀᴄᴋ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+    "uno":   "🎴 <b>ᴜɴᴏ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+    "chess": "♟ <b>ᴄʜᴇꜱꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+}
+_MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
+
+
+def _lb_kb(active: str | None = None) -> InlineKeyboardMarkup:
+    def btn(key, label):
+        return InlineKeyboardButton(
+            label, callback_data=f"lb:{key}",
+            style=ButtonStyle.SUCCESS if key == active else ButtonStyle.PRIMARY,
+        )
+
+    rows = [[btn(k, l) for k, l in _LB_TABS[:2]], [btn(k, l) for k, l in _LB_TABS[2:]]]
+    rows.append([InlineKeyboardButton("❌ ᴄʟᴏꜱᴇ", callback_data="lb:close", style=ButtonStyle.DANGER)])
+    return InlineKeyboardMarkup(rows)
+
+
+async def _lb_rows(tab: str) -> list:
+    """Fetch rows for one tab; a missing/broken module never breaks /leaders."""
+    try:
+        if tab == "card":
+            return await top_leaders(10)
+        if tab == "hack":
+            from core.hack_engine import top_hackers
+            return await top_hackers(10)
+        from core.leaderboard import top_players
+        return await top_players(tab, 10)
+    except Exception as exc:
+        print(f"[LEADERS {tab}] {type(exc).__name__}: {exc}", flush=True)
+        return []
+
+
+def _lb_line(tab: str, rank: str, row: dict) -> str:
+    name = _esc(row.get("name") or str(row.get("_id")))
+    won = int(row.get("won", 0))
+    streak = int(row.get("streak", 0))
+    if tab == "card":
+        pts = int(row.get("total_points", 0))
+        return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
+                f"<code>{pts}</code> ᴘᴛꜱ • 🔥 <code>{streak}</code>")
+    if tab == "hack":
+        return f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • 🔥 <code>{streak}</code>"
+    played = int(row.get("played", 0))
+    if tab == "chess":
+        draws = int(row.get("draws", 0))
+        return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
+                f"<code>{draws}</code> ᴅʀᴀᴡꜱ • <code>{played}</code> ɢᴀᴍᴇꜱ")
+    # uno
+    return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
+            f"<code>{played}</code> ɢᴀᴍᴇꜱ • 🔥 <code>{streak}</code>")
+
+
+async def _lb_text(tab: str) -> str:
+    rows = await _lb_rows(tab)
+    title = _LB_TITLES[tab]
+    if not rows:
+        return f"{title}\n\n❌ ɴᴏ ꜱᴛᴀᴛꜱ ʏᴇᴛ."
+    lines = [title + "\n"]
+    for i, row in enumerate(rows, 1):
+        lines.append(_lb_line(tab, _MEDALS.get(i, f"{i}."), row))
+    return "\n".join(lines)
+
+
 @app.on_message(filters.command(["leaders", "leaderboard"], prefixes=PREFIXES))
 async def leaders_cmd(_, message: Message):
-    kb = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("🃏 ᴄᴀʀᴅ ɢᴀᴍᴇ", callback_data="lb:card"),
-            InlineKeyboardButton("🛸 ʜᴀᴄᴋ ɢᴀᴍᴇ", callback_data="lb:hack"),
-        ],
-    ])
-
     await message.reply(
         "🏆 <b>ᴇʟᴀʀᴀ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅꜱ</b>\n\n"
         "ᴄʜᴏᴏsᴇ ᴀ ɢᴀᴍᴇ ᴛᴏ ᴠɪᴇᴡ ɪᴛs ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ 👇",
         parse_mode=ParseMode.HTML,
-        reply_markup=kb,
+        reply_markup=_lb_kb(),
     )
 
 
 @app.on_callback_query(filters.regex(r"^lb:"))
 async def leaders_callback(_, query):
-    data = query.data.split(":")[1]
-
-    back_kb = InlineKeyboardMarkup([
-        [
-            InlineKeyboardButton("🃏 ᴄᴀʀᴅ", callback_data="lb:card"),
-            InlineKeyboardButton("🛸 ʜᴀᴄᴋ", callback_data="lb:hack"),
-        ],
-        [
-            InlineKeyboardButton("❌ ᴄʟᴏꜱᴇ", callback_data="lb:close"),
-        ],
-    ])
+    data = query.data.split(":", 1)[1]
 
     if data == "close":
         try:
             await query.message.delete()
         except Exception:
             pass
-        return
+        return await query.answer()
 
-    if data == "card":
-        rows = await top_leaders(10)
-        if not rows:
-            text = "🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>\n\n❌ ɴᴏ ꜱᴛᴀᴛꜱ ʏᴇᴛ."
-        else:
-            medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-            lines = ["🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>\n"]
-            for i, row in enumerate(rows, 1):
-                rank = medals.get(i, f"{i}.")
-                name = row.get("name") or str(row["_id"])
-                won = int(row.get("won", 0))
-                pts = int(row.get("total_points", 0))
-                streak = int(row.get("streak", 0))
-                lines.append(
-                    f"{rank} <b>{_esc(name)}</b> — <code>{won}</code> ᴡɪɴꜱ • "
-                    f"<code>{pts}</code> ᴘᴛꜱ • 🔥 <code>{streak}</code>"
-                )
-            text = "\n".join(lines)
-        try:
-            await query.message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=back_kb)
-        except Exception:
-            pass
-        await query.answer()
-        return
+    if data not in _LB_TITLES:
+        return await query.answer()
 
-    if data == "hack":
-        from core.hack_engine import top_hackers
-        rows = await top_hackers(10)
-        if not rows:
-            text = "🛸 <b>ʜᴀᴄᴋ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>\n\n❌ ɴᴏ ꜱᴛᴀᴛꜱ ʏᴇᴛ."
-        else:
-            medals = {1: "🥇", 2: "🥈", 3: "🥉"}
-            lines = ["🛸 <b>ʜᴀᴄᴋ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>\n"]
-            for i, row in enumerate(rows, 1):
-                rank = medals.get(i, f"{i}.")
-                name = row.get("name") or str(row["_id"])
-                won = int(row.get("won", 0))
-                streak = int(row.get("streak", 0))
-                lines.append(
-                    f"{rank} <b>{_esc(name)}</b> — <code>{won}</code> ᴡɪɴꜱ • 🔥 <code>{streak}</code>"
-                )
-            text = "\n".join(lines)
-        try:
-            await query.message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=back_kb)
-        except Exception:
-            pass
-        await query.answer()
-        return
+    text = await _lb_text(data)
+    try:
+        await query.message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=_lb_kb(data))
+    except Exception:
+        pass  # MESSAGE_NOT_MODIFIED when the same tab is tapped twice
+    await query.answer()
