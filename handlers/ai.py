@@ -48,7 +48,10 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "purge", "spurge", "purgefrom", "purgeto",
     "del", "d", "delete",
     # Reports
-    "report", "reports", "admin", "uno", "player",
+    "report", "reports", "admin", "uno", "unotest", "player",
+    # WordGrid / Chess
+    "new", "new_hard", "grid", "gridhard", "hint", "gridtop", "gridleaders",
+    "gridstats", "gridhelp", "chess",
     # Control
     "promote", "demote", "adminlist", "add", "remove",
     # Tagall
