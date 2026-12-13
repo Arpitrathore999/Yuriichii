@@ -25,6 +25,7 @@ import config
 from core import uno_engine
 from core.bot import app
 from core.database import add_coins, add_xp, ensure_user
+from core.leaderboard import record_result
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +95,24 @@ async def uno_command(_, message: Message):
         await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
 
+async def _record_leaderboard(ranking: list):
+    """Uno leaderboard: only real players, only when rewards apply (2+ real players).
+    1st place = win, everyone else = loss (leaving the game counts as a loss too)."""
+    for i, p in enumerate(ranking, start=1):
+        uid = int(p.get("user_id") or 0)
+        if p.get("bot") or not uid:
+            continue
+        coins = REWARDS.get(i, (0, 0))[0] if not p.get("gone") else 0
+        try:
+            await record_result(
+                "uno", uid, p.get("name") or "Player",
+                "win" if i == 1 else "loss",
+                extra={"podium": 1 if i <= 3 and not p.get("gone") else 0, "earned": coins},
+            )
+        except Exception as e:
+            logger.warning("[UNO leaderboard] %s: %s", type(e).__name__, e)
+
+
 async def finish_game(chat_id, ranking: list, game_id: str = None, rewards: bool = True) -> bool:
     """Pay rewards to real players and post the result message.
     chat_id=None (room opened in a private chat) -> the result is sent to each player's DM."""
@@ -139,6 +158,9 @@ async def finish_game(chat_id, ranking: list, game_id: str = None, rewards: bool
         + ("\n\nGG everyone! Send /uno to play again." if rewards else
            "\n\nℹ️ Rewards are paid only when 2 or more real players play.")
     )
+    if rewards:
+        await _record_leaderboard(ranking)
+
     targets = [chat_id] if chat_id else [int(p["user_id"]) for p in ranking
                                          if p.get("user_id") and not p.get("bot")]
     ok = False
