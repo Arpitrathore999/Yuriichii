@@ -142,7 +142,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
   <h1>UNO</h1><div class="sub">LOBBY ACCESS</div>
   <div class="lp">
     <div class="lbl">INVITE LINK</div>
-    <div class="box"><span id="link"></span><button class="sq" id="copyL" aria-label="Copy invite link">⧉</button></div>
+    <div class="box"><span id="link"></span><button class="sq" id="copyL" aria-label="Copy invite link">⧉</button><button class="sq" id="shareL" aria-label="Share invite">➤</button></div>
     <div class="ph"><span id="pc"></span><button id="sndL" style="font-size:12px;letter-spacing:.1em">SOUND ON</button></div>
     <div id="plist" style="display:flex;flex-direction:column;gap:8px"></div>
     <button class="add" id="addBot">＋ Add AI Bot</button>
@@ -178,6 +178,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 <div class="mask hide" id="mask"><div class="modal" id="modal"></div></div>
 
 <script>
+
 "use strict";
 /* ===== Telegram + server hook ===== */
 const tg = window.Telegram && window.Telegram.WebApp;
@@ -187,7 +188,6 @@ const MY = (tu && (tu.first_name || tu.username)) || "You";
 const BOT_USER = "ItzNovaBot";
 /* To go online: replace this stub with your WebSocket client (send moves / receive state). */
 const SERVER = { url: null, send(m) {} };
-const ROOM = Array.from({length: 6}, () => "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[Math.random() * 32 | 0]).join("");
 const haptic = t => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t || "light"); } catch (e) {} };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -233,160 +233,8 @@ function setMute(m) { muted = m; $("#sndB").innerHTML = m ? ICO.off : ICO.on; $(
 $("#sndB").onclick = $("#sndL").onclick = () => { unlock(); setMute(!muted); if (!muted) SFX.play(); };
 setMute(false);
 
-/* ===== Lobby ===== */
-let lobbyP = [{name: MY, bot: false}];
-const ini = n => (n || "?").trim()[0].toUpperCase();
-function avStyle(i) { return "background-color:" + AVC[i % 5]; }
-function lobby() {
-  $("#link").textContent = "https://t.me/" + BOT_USER + "?start=" + ROOM;
-  $("#water").textContent = "ROOM " + ROOM;
-  $("#pc").textContent = "PLAYERS (" + lobbyP.length + "/4)";
-  let h = lobbyP.map((p, i) => '<div class="pl"><div class="av" style="' + avStyle(i) + '">' + ini(p.name) + '</div><div><b>' + esc(p.name) + (i === 0 ? ' <span style="color:#ffd21f">♛</span>' : '') + '</b><small>' + (i === 0 ? "HOST" : "AI BOT") + '</small></div>' + (i === 0 ? '<span class="you">You</span>' : '<button class="kick" data-k="' + i + '" aria-label="Kick">✕</button>') + '</div>').join("");
-  for (let i = lobbyP.length; i < 4; i++) h += '<div class="pl empty">Open seat</div>';
-  $("#plist").innerHTML = h;
-  $("#addBot").classList.toggle("hide", lobbyP.length >= 4);
-  $("#start").disabled = lobbyP.length < 2;
-}
-$("#addBot").onclick = () => { const used = lobbyP.map(p => p.name); lobbyP.push({name: BOTN.find(n => !used.includes(n)) || "Bot", bot: true}); SFX.play(); lobby(); };
-$("#plist").onclick = e => { const k = e.target.dataset.k; if (k) { lobbyP.splice(+k, 1); SFX.err(); lobby(); } };
-$("#copyL").onclick = () => { try { navigator.clipboard.writeText($("#link").textContent); } catch (e) {} toast("Invite link copied"); };
-$("#exitL").onclick = () => { if (tg && tg.close) tg.close(); else toast("Nothing to leave yet"); };
-$("#start").onclick = () => { unlock(); newGame(); };
 
-/* ===== Engine ===== */
-let G = null, tmr = null, bt = null;
-const inGame = p => !p.rank && !p.gone;
-const act = () => G.p.map((p, i) => i).filter(i => inGame(G.p[i]));
-const topC = () => G.disc[G.disc.length - 1];
-function mkDeck() {
-  const d = [];
-  COL.forEach(c => { d.push({c, v: "0"}); for (let k = 0; k < 2; k++) { for (let n = 1; n <= 9; n++) d.push({c, v: "" + n}); d.push({c, v: "skip"}, {c, v: "rev"}, {c, v: "+2"}); } });
-  for (let k = 0; k < 4; k++) d.push({c: "wild", v: "wild"}, {c: "wild", v: "+4"});
-  return shuf(d);
-}
-function shuf(a) { for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; }
-function newGame() {
-  G = {p: lobbyP.map(p => ({name: p.name, bot: p.bot, hand: [], strikes: 0, uno: false, rank: 0, gone: false})), dk: mkDeck(), disc: [], turn: 0, dir: 1, pend: 0, pt: "", color: "", drawn: false, over: false, log: [], chat: [], deadline: 0, TL: 30000, sel: -1, vuln: null, ranks: 0, land: false};
-  G.p.forEach(p => { for (let i = 0; i < 7; i++) p.hand.push(G.dk.pop()); });
-  let c = G.dk.pop(); while (c.c === "wild") { G.dk.unshift(c); c = G.dk.pop(); }
-  G.disc.push(c); G.color = c.c;
-  if (c.v === "skip") G.turn = advance(0, 1);
-  if (c.v === "rev") { G.dir = -1; if (G.p.length === 2) G.turn = advance(0, 1); }
-  if (c.v === "+2") { G.pend = 2; G.pt = "+2"; }
-  $("#lobby").classList.add("hide"); $("#game").classList.remove("hide");
-  addLog("Game started. First card: " + c.c + " " + lab(c) + "."); SFX.deal(); startTurn();
-}
-function advance(f, s) {
-  let i = f;
-  for (let k = 0; k < s; k++) { let g = 0; do { i = (i + G.dir + G.p.length) % G.p.length; g++; } while (!inGame(G.p[i]) && g < 9); }
-  return i;
-}
-function playable(c, hand) {
-  if (G.pend > 0) return c.v === G.pt;
-  if (c.v === "+4") return !hand.some(h => h.c === G.color);
-  return c.c === "wild" || c.c === G.color || c.v === topC().v;
-}
-function drawN(i, n) {
-  const p = G.p[i];
-  for (let k = 0; k < n; k++) {
-    if (!G.dk.length) { const t = G.disc.pop(); G.dk = shuf(G.disc); G.disc = [t]; if (!G.dk.length) break; }
-    p.hand.push(G.dk.pop());
-  }
-  if (p.hand.length > 2) p.uno = false;
-  if (G.vuln && G.vuln.i === i) G.vuln = null;
-}
-const lab = c => c.v === "rev" ? "Reverse" : c.v === "skip" ? "Skip" : c.v === "wild" ? "Wild" : c.v;
-const addLog = t => G.log.push(t);
-const el = id => document.getElementById(id);
-
-function play(p, i, color, src) {
-  const pl = G.p[p], c = pl.hand.splice(i, 1)[0];
-  G.disc.push(c); G.color = color || c.c; G.drawn = false; G.sel = -1; G.land = true; if (!pl.bot) pl.strikes = 0;
-  addLog(pl.name + " played " + (c.c === "wild" ? "" : c.c + " ") + lab(c) + (c.c === "wild" ? " → " + G.color : "") + ".");
-  if (c.v === "skip") SFX.skip(); else if (c.v === "rev") SFX.rev(); else if (c.v === "+2" || c.v === "+4") SFX.plus(); else if (c.c === "wild") SFX.wild(); else SFX.play();
-  haptic(c.c === "wild" || c.v === "+2" ? "medium" : "light");
-  if (!pl.hand.length) {
-    pl.rank = ++G.ranks; addLog(pl.name + " finished #" + pl.rank + "!");
-    toast(pl.name + " finished #" + pl.rank); (p === 0 ? SFX.win : SFX.uno)();
-    if (act().length <= 1) { const last = act()[0]; if (last !== undefined) G.p[last].rank = ++G.ranks; return finish(src, c); }
-  } else if (pl.hand.length === 1) {
-    if (pl.uno || (pl.bot && Math.random() < .88)) { pl.uno = true; SFX.uno(); toast(pl.name + " says UNO!"); addLog(pl.name + " called UNO."); }
-    else { G.vuln = {i: p, until: Date.now() + 3500}; scheduleCatch(p); }
-  }
-  let st = 1; const n = act().length;
-  if (c.v === "skip") st = 2; else if (c.v === "rev") { G.dir *= -1; if (n <= 2) st = 2; }
-  else if (c.v === "+2" || c.v === "+4") { G.pend += c.v === "+2" ? 2 : 4; G.pt = c.v; }
-  G.turn = advance(p, st); startTurn(); fly(src, c);
-}
-function takePending(p) { const n = G.pend; drawN(p, n); addLog(G.p[p].name + " drew " + n + " cards and lost the turn."); SFX.plus(); toast(G.p[p].name + " draws " + n); G.pend = 0; G.pt = ""; flyBack(p, n); }
-function endTurn() { G.drawn = false; G.sel = -1; G.turn = advance(G.turn, 1); startTurn(); }
-
-function startTurn() {
-  clearTimeout(bt); clearInterval(tmr); render(); if (G.over) return;
-  const p = G.turn, pl = G.p[p]; G.deadline = Date.now() + G.TL; G.drawn = false;
-  if (!pl.bot) SFX.turn();
-  tmr = setInterval(tick, 200);
-  if (G.pend > 0 && !pl.hand.some(c => c.v === G.pt)) { bt = setTimeout(() => { takePending(p); endTurn(); }, 1300); return; }
-  if (pl.bot) bt = setTimeout(() => bot(p), rnd(900, 1700));
-}
-function tick() {
-  if (!G || G.over) return; const left = G.deadline - Date.now(), pl = G.p[G.turn];
-  const b = document.querySelector(".bar.cur i"); if (b) b.style.width = Math.max(0, left / G.TL * 100) + "%";
-  if (!pl.bot && left < 5000 && left > 0 && (Math.round(left / 200) % 5 === 0)) SFX.tick();
-  if (left <= 0 && !pl.bot) {
-    clearInterval(tmr); pl.strikes++;
-    if (G.pend > 0) takePending(G.turn); else if (!G.drawn) drawN(G.turn, 1);
-    addLog(pl.name + " timed out and auto-drew. (" + pl.strikes + "/3 strikes)"); SFX.err(); toast("Time out! Strike " + pl.strikes + "/3");
-    if (pl.strikes >= 3) return kick(G.turn);
-    endTurn();
-  }
-}
-function kick(i) {
-  const pl = G.p[i]; pl.gone = true; G.dk = shuf(G.dk.concat(pl.hand)); pl.hand = []; addLog(pl.name + " was kicked for inactivity.");
-  G.over = true; clearInterval(tmr); clearTimeout(bt); render(); SFX.lose();
-  openM('<div style="text-align:center;display:flex;flex-direction:column;gap:12px"><div style="font-size:48px">⏱</div><h2 style="font:800 28px var(--disp);margin:0">You were kicked</h2><p style="color:var(--mute);margin:0;font-weight:500">3 consecutive timeouts. Your cards went back to the deck and your seat was opened.</p><button class="go" id="bk" style="flex:none">Back to lobby</button></div>', true);
-  $("#bk").onclick = toLobby;
-}
-/* bots */
-function bot(p) {
-  if (G.over || G.turn !== p) return; const pl = G.p[p];
-  if (pl.hand.length === 2 && Math.random() < .5) pl.uno = true;
-  const pick = () => { const ok = pl.hand.map((c, i) => ({c, i})).filter(o => playable(o.c, pl.hand)); if (!ok.length) return -1;
-    const low = G.p.some((q, j) => j !== p && inGame(q) && q.hand.length <= 2);
-    ok.forEach(o => { o.s = (o.c.c === "wild" ? -5 : 0) + (o.c.c === G.color ? 2 : 0) + (/skip|rev|\+2/.test(o.c.v) ? (low ? 3 : 1) : 0) + (G.pend ? 9 : 0) + Math.random(); });
-    return ok.sort((a, b) => b.s - a.s)[0].i; };
-  let i = pick();
-  if (i < 0) {
-    drawN(p, 1); addLog(pl.name + " drew a card."); SFX.draw(); flyBack(p, 1); render();
-    const k = pl.hand.length - 1;
-    if (playable(pl.hand[k], pl.hand) && Math.random() < .8) { bt = setTimeout(() => botPlay(p, k), 800); } else { bt = setTimeout(() => { addLog(pl.name + " passed."); endTurn(); }, 800); }
-    return;
-  }
-  botPlay(p, i);
-}
-function botPlay(p, i) {
-  const pl = G.p[p], c = pl.hand[i]; let col;
-  if (c.c === "wild") { const m = {}; pl.hand.forEach(h => { if (h.c !== "wild") m[h.c] = (m[h.c] || 0) + 1; }); col = Object.keys(m).sort((a, b) => m[b] - m[a])[0] || COL[Math.random() * 4 | 0]; }
-  const a = document.querySelector('[data-p="' + p + '"] .av'); play(p, i, col, a && a.getBoundingClientRect());
-}
-function scheduleCatch(v) {
-  G.p.forEach((q, j) => { if (j !== v && q.bot && inGame(q) && Math.random() < .55) setTimeout(() => { if (G && !G.over && G.vuln && G.vuln.i === v && Date.now() < G.vuln.until) doCatch(v, j); }, rnd(1300, 2600)); });
-  setTimeout(() => { if (G && G.vuln && G.vuln.i === v && Date.now() >= G.vuln.until) { G.vuln = null; render(); } }, 3600);
-  setTimeout(() => render(), 100);
-}
-function doCatch(v, by) {
-  const p = G.p[v]; drawN(v, 2); G.vuln = null; SFX.plus(); haptic("heavy");
-  addLog(G.p[by].name + " caught " + p.name + " without UNO! +2 cards."); toast(G.p[by].name + " caught " + p.name + "! +2"); render();
-}
-function finish(src, c) { G.over = true; clearInterval(tmr); clearTimeout(bt); fly(src, c); render(); const me = G.p[0]; (me.rank && me.rank <= 2 ? SFX.win : SFX.lose)(); results(); }
-function results() {
-  const r = G.p.map(p => p).filter(p => p.rank).sort((a, b) => a.rank - b.rank), med = ["🥇", "🥈", "🥉", "4"];
-  openM('<div class="mh"><div class="mic">🏆</div><div><h2>FINAL RANKING</h2><small>MATCH OVER</small></div></div><div class="sc" style="gap:8px">' + r.map((p, k) => '<div class="rank"><div class="n">' + med[k] + '</div><b>' + esc(p.name) + '</b>' + (p === G.p[0] ? '<span class="you">You</span>' : '') + '</div>').join("") + '</div><div style="display:flex;gap:10px"><button class="go" id="ag">Play again</button><button class="sq" id="lb" style="width:56px;height:56px;border-radius:17px" aria-label="Lobby">⇥</button></div>', true);
-  $("#ag").onclick = () => { closeM(); newGame(); }; $("#lb").onclick = toLobby;
-}
-function toLobby() { clearInterval(tmr); clearTimeout(bt); G = null; closeM(); $("#game").classList.add("hide"); $("#lobby").classList.remove("hide"); lobby(); }
-
-/* ===== Render ===== */
+/* ===== Cards ===== */
 const svgSkip = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/></svg>';
 const svgRev = '<svg viewBox="0 0 24 24"><path d="M4 9h13l-3-3M20 15H7l3 3"/></svg>';
 function cardH(c, cls, attr) {
@@ -395,43 +243,8 @@ function cardH(c, cls, attr) {
   const k = c.v === "wild" ? "" : l;
   return '<div class="card ' + c.c + (cls ? " " + cls : "") + '" ' + (attr || "") + '>' + (k ? '<i class="k a">' + k + '</i><i class="k b">' + k + '</i>' : "") + mid + '</div>';
 }
-function seats() {
-  const o = G.p.length - 1, pos = o === 1 ? ["t"] : o === 2 ? ["tl", "tr"] : ["tl", "t", "tr"];
-  return pos.map((s, k) => ({s, i: k + 1}));
-}
-function unoState() {
-  const me = G.p[0]; if (G.over || me.rank || me.gone) return "locked";
-  if (me.uno) return "called"; if (me.hand.length === 1 || me.hand.length === 2) return "call";
-  if (G.vuln && G.vuln.i !== 0 && Date.now() < G.vuln.until) return "catch"; return "locked";
-}
-function render() {
-  if (!G) return;
-  const me = G.p[0], mine = G.turn === 0 && !G.over && !me.rank;
-  $("#opps").className = G.p.length > 3 ? "o3" : "";
-  $("#opps").innerHTML = seats().filter(x => G.p[x.i]).map(x => {
-    const p = G.p[x.i], a = G.turn === x.i && !G.over && inGame(p), v = G.vuln && G.vuln.i === x.i && Date.now() < G.vuln.until;
-    return '<div class="opp ' + x.s + '" data-p="' + x.i + '"><div class="av ' + (a ? "act" : "") + (p.rank || p.gone ? " out" : "") + '" style="' + avStyle(x.i) + '">' + ini(p.name) + '<span class="cnt">' + (p.rank ? "#" + p.rank : "▤ " + p.hand.length) + '</span></div><div class="np ' + (a ? "act" : "") + '"><b>' + (a ? "★ " : "") + esc(p.name) + '</b><small>' + (p.uno && p.hand.length <= 2 && !p.rank ? "UNO!" : v ? "NO UNO!" : a ? (p.bot ? "THINKING…" : "YOUR TURN") : p.rank ? "FINISHED" : "WAITING") + '</small><div class="bar ' + (a ? "cur" : "") + '"><i></i></div></div></div>';
-  }).join("");
-  $("#topW").innerHTML = cardH(topC(), "big" + (G.land ? " land" : "")).replace('class="card', 'id="top" class="card'); G.land = false;
-  $("#cdot").style.cssText = "background:" + HEX[G.color] + ";color:" + HEX[G.color];
-  $("#orbit").classList.toggle("rev", G.dir < 0);
-  $("#dn").textContent = G.dk.length;
-  const av = tu && tu.photo_url ? "background-image:url(" + tu.photo_url + ");" : "";
-  $("#me").innerHTML = '<div class="av ' + (mine ? "act" : "") + '" style="' + av + avStyle(0) + '">' + (av ? "" : ini(me.name)) + '</div><div class="np ' + (mine ? "act" : "") + '"><b>' + (mine ? "★ " : "") + (me.name === 'You' ? 'You' : 'You (' + esc(me.name) + ')') + '</b><small>' + (me.rank ? "FINISHED #" + me.rank : mine ? "YOUR TURN!" : "WAITING") + '</small><div class="bar ' + (mine ? "cur" : "") + '"><i></i></div></div>';
-  const h = $("#hand"), n = me.hand.length, avail = h.clientWidth - 28, step = n > 1 ? Math.max(20, Math.min(46, (avail - 64) / (n - 1))) : 0, mid = (n - 1) / 2, rot = Math.min(4, 30 / Math.max(n, 1));
-  h.className = "hand" + (mine ? " mine" : "");
-  h.innerHTML = me.hand.map((c, i) => {
-    const ok = mine && playable(c, me.hand) && (!G.drawn || i === n - 1);
-    return cardH(c, (ok ? "ok" : "") + (G.sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (i ? step - 64 : 0) + 'px;--rot:' + ((i - mid) * rot).toFixed(1) + 'deg;--dy:' + (Math.pow(i - mid, 2) * (n > 8 ? .25 : .8)).toFixed(1) + 'px;z-index:' + i + '"');
-  }).join("");
-  const st = unoState(), ub = $("#unoB");
-  ub.className = "unob " + st; ub.innerHTML = st === "call" ? "<span>CALL UNO</span>" : st === "catch" ? "<span>CATCH</span>" : st === "called" ? "<span>UNO</span><small>CALLED</small>" : "<span>UNO</span><small>LOCKED</small>";
-  $("#passB").classList.toggle("hide", !(mine && G.drawn && G.pend === 0));
-  $("#hint").textContent = G.over ? "" : me.rank ? "You finished #" + me.rank + ". Watching the rest…" : mine ? (G.pend ? "Stack a " + G.pt + " or draw " + G.pend : G.drawn ? "Play the drawn card or pass the turn" : "Play a matching card or pick up from the deck") : G.p[G.turn].name + " is playing…";
-}
-function toast(t) { document.querySelectorAll(".toast").forEach(e => e.remove()); const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 1900); }
 
-/* flying cards */
+/* ===== Flying cards ===== */
 function fly(src, c) {
   const dst = document.getElementById("top"); if (!src || !dst || !dst.animate) return;
   const d = dst.getBoundingClientRect(), f = document.createElement("div"); f.className = "flyer"; f.innerHTML = cardH(c, "big");
@@ -439,24 +252,158 @@ function fly(src, c) {
   const dx = src.left + src.width / 2 - (d.left + d.width / 2), dy = src.top + src.height / 2 - (d.top + d.height / 2), s = Math.max(.35, src.width / d.width);
   f.animate([{transform: "translate(" + dx + "px," + dy + "px) scale(" + s + ") rotate(-10deg)", opacity: .9}, {transform: "none", opacity: 1}], {duration: 280, easing: "cubic-bezier(.2,.8,.3,1)"}).onfinish = () => f.remove();
 }
+
+/* ===== Multiplayer state ===== */
+let S = null, ws = null, HELLO = {uid: 0, bot: "", app: "uno"}, sel = -1, lastSrc = null, pendFly = null, pendDraw = null, chatOpen = false;
+const gid = (() => { try { let g = localStorage.getItem("uno_gid"); if (!g) { g = Math.random().toString(36).slice(2, 12); localStorage.setItem("uno_gid", g); } return g; } catch (e) { return Math.random().toString(36).slice(2, 12); } })();
+let roomCode = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("room") || "";
+const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+const ini = n => (n || "?").trim()[0].toUpperCase();
+const avStyle = (i, p) => "background-color:" + AVC[i % 5] + (p && p.ph ? ";background-image:url('" + esc(p.ph) + "')" : "");
+const copyText = t => { try { navigator.clipboard.writeText(t); } catch (e) {} };
+function connect() {
+  if (!location.host) { $("#pc").textContent = "OPEN FROM YOUR SERVER URL"; return; }
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", name: MY, gid});
+  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } onMsg(d); };
+  ws.onclose = () => { if (!S || S.phase === "lobby") $("#pc").textContent = "RECONNECTING…"; setTimeout(connect, 1500); };
+}
+function closeApp() {
+  send({t: "leave"});
+  try { ws.onclose = null; ws.close(); } catch (e) {}
+  if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200);
+}
+function onMsg(d) {
+  if (d.t === "hello") HELLO = d;
+  else if (d.t === "state") onState(d);
+  else if (d.t === "ev") onEv(d);
+  else if (d.t === "toast") toast(d.text);
+  else if (d.t === "err") { SFX.err(); toast(d.msg); sel = -1; if (S && S.phase !== "lobby") render(); }
+  else if (d.t === "kicked") { toast("You were removed from the room"); SFX.lose(); setTimeout(closeApp, 1500); }
+}
+function show(game) { $("#lobby").classList.toggle("hide", game); $("#game").classList.toggle("hide", !game); }
+function onState(d) {
+  const prev = S; S = d; roomCode = d.code; S.dl = Date.now() + d.left;
+  if (sel >= S.hand.length) sel = -1;
+  if (d.phase === "lobby") { show(false); renderLobby(); if (prev && prev.phase === "over") closeM(); }
+  else { show(true); render(); }
+  if (d.phase === "play" && d.me >= 0 && d.turn === d.me && (!prev || prev.phase !== "play" || prev.turn !== d.turn)) SFX.turn();
+  if (d.phase === "over" && (!prev || prev.phase !== "over")) showResults();
+  if (chatOpen) drawChat();
+  runAnims();
+}
+function onEv(d) {
+  const nm = i => (S && S.players[i]) ? S.players[i].name : "Player";
+  if (d.k === "start") { SFX.deal(); sel = -1; }
+  else if (d.k === "play") {
+    const c = d.card; pendFly = {p: d.p, card: c};
+    if (c.v === "skip") SFX.skip(); else if (c.v === "rev") SFX.rev(); else if (c.v === "+2" || c.v === "+4") SFX.plus(); else if (c.c === "wild") SFX.wild(); else SFX.play();
+    haptic(c.c === "wild" ? "medium" : "light");
+  }
+  else if (d.k === "draw") { SFX.draw(); pendDraw = {p: d.p, n: d.n}; }
+  else if (d.k === "pend") { SFX.plus(); toast(nm(d.p) + " draws " + d.n); pendDraw = {p: d.p, n: d.n}; }
+  else if (d.k === "uno") { SFX.uno(); toast(nm(d.p) + " says UNO!"); haptic("light"); }
+  else if (d.k === "catch") { SFX.plus(); haptic("heavy"); toast(nm(d.by) + " caught " + nm(d.v) + "! +2"); }
+  else if (d.k === "false") { SFX.err(); if (S && d.p === S.me) { toast(d.msg || "False alarm! +1 card"); flashBad(); } }
+  else if (d.k === "timeout") { if (S && d.p === S.me) { SFX.err(); toast("Time out! Strike " + d.s + "/3"); } else toast(nm(d.p) + " timed out"); }
+  else if (d.k === "finish") { toast(nm(d.p) + " finished #" + d.rank); (S && d.p === S.me ? SFX.win : SFX.uno)(); }
+}
+function flashBad() { const b = $("#unoB"); b.className = "unob bad"; b.innerHTML = "<span>ACCUSE FALSE</span>"; setTimeout(() => { if (S && S.phase !== "lobby") render(); }, 900); }
+function runAnims() {
+  if (pendFly) { const f = pendFly; pendFly = null; const src = (S.me >= 0 && f.p === S.me && lastSrc) ? lastSrc : seatRect(f.p); lastSrc = null; fly(src, f.card); }
+  if (pendDraw) { const d = pendDraw; pendDraw = null; flyBack(d.p, d.n); }
+}
+function seatRect(p) { const e = document.querySelector('[data-p="' + p + '"] .av') || document.querySelector("#me .av"); return e ? e.getBoundingClientRect() : null; }
 function flyBack(p, n) {
-  const dk = document.getElementById("deck"), to = p === 0 ? document.getElementById("hand") : document.querySelector('[data-p="' + p + '"] .av'); if (!dk || !to || !dk.animate) return;
+  const dk = document.getElementById("deck"), to = (S && p === S.me) ? document.getElementById("hand") : (document.querySelector('[data-p="' + p + '"] .av') || document.querySelector("#me .av"));
+  if (!dk || !to || !dk.animate) return;
   for (let k = 0; k < Math.min(n, 4); k++) {
     const a = dk.getBoundingClientRect(), b = to.getBoundingClientRect(), f = document.createElement("div"); f.className = "flyer"; f.innerHTML = '<div class="card back mid"><span class="m">UNO</span></div>';
     f.style.cssText = "left:" + a.left + "px;top:" + a.top + "px"; document.body.appendChild(f);
     f.animate([{transform: "none", opacity: 1}, {transform: "translate(" + (b.left + b.width / 2 - a.left - a.width / 2) + "px," + (b.top + b.height / 2 - a.top - a.height / 2) + "px) scale(.5)", opacity: .2}], {duration: 380, delay: k * 90, easing: "ease-in", fill: "backwards"}).onfinish = () => f.remove();
   }
 }
+function toast(t) { document.querySelectorAll(".toast").forEach(e => e.remove()); const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 1900); }
 
-/* ===== Human input ===== */
-function attempt(i, srcEl) {
-  const me = G.p[0], c = me.hand[i];
-  if (G.over || G.turn !== 0 || me.rank) { SFX.err(); return toast("Wait for your turn"); }
-  if (!playable(c, me.hand) || (G.drawn && i !== me.hand.length - 1)) {
-    SFX.err(); render(); return toast(c.v === "+4" && G.pend === 0 && me.hand.some(h => h.c === G.color) ? "You have a " + G.color + " card, +4 not allowed" : G.pend ? "Stack a " + G.pt + " or draw" : "That card can’t be played");
+/* ===== Lobby ===== */
+function renderLobby() {
+  const me = S.players[S.me], host = !!(me && me.host);
+  $("#link").textContent = S.link; $("#water").textContent = "ROOM " + S.code;
+  $("#pc").textContent = "PLAYERS (" + S.players.length + "/4)";
+  let h = S.players.map((p, i) => '<div class="pl"><div class="av" style="' + avStyle(i, p) + '">' + (p.ph ? "" : ini(p.name)) + '</div><div><b>' + esc(p.name) + (p.host ? ' <span style="color:#ffd21f">♛</span>' : "") + '</b><small>' + (p.bot ? "AI BOT" : p.host ? "HOST" : p.on ? "PLAYER" : "OFFLINE") + '</small></div>' + (i === S.me ? '<span class="you">You</span>' : host && !p.host ? '<button class="kick" data-k="' + i + '" aria-label="Kick">✕</button>' : "") + '</div>').join("");
+  for (let i = S.players.length; i < 4; i++) h += '<div class="pl empty">Waiting for players…</div>';
+  $("#plist").innerHTML = h;
+  $("#addBot").classList.toggle("hide", !host || S.players.length >= 4);
+  const st = $("#start"); st.disabled = !host || S.players.length < 2; st.textContent = host ? "Start Game" : "Waiting for host…";
+}
+$("#addBot").onclick = () => { send({t: "addbot"}); SFX.play(); };
+$("#plist").onclick = e => { const k = e.target.dataset.k; if (k) { send({t: "kick", i: +k}); SFX.err(); } };
+$("#copyL").onclick = () => { if (S) { copyText(S.link); toast("Invite link copied"); } };
+function share() {
+  if (!S) return; const text = "Join my UNO game! Room " + S.code;
+  if (tg && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
+  else if (navigator.share) navigator.share({title: "UNO", text, url: S.link}).catch(() => {});
+  else { copyText(S.link); toast("Invite link copied"); }
+}
+$("#shareL").onclick = share;
+$("#exitL").onclick = closeApp;
+$("#start").onclick = () => { unlock(); send({t: "start"}); };
+$("#leave").onclick = closeApp;
+
+/* ===== Render ===== */
+const viewSeat = () => S.me >= 0 ? S.me : 0;
+function playableC(c) {
+  if (S.pend > 0) return c.v === S.pt;
+  if (c.v === "+4") return !S.hand.some(h => h.c === S.color);
+  return c.c === "wild" || c.c === S.color || c.v === S.top.v;
+}
+function unoState() {
+  if (S.phase !== "play" || S.me < 0) return "locked"; const me = S.players[S.me];
+  if (me.rank || me.gone) return "locked"; if (me.uno) return "called"; if (me.n === 1 || me.n === 2) return "call";
+  if (S.players.some((p, j) => j !== S.me && p.vuln)) return "catch"; return "locked";
+}
+function render() {
+  const n = S.players.length, v = viewSeat(), me = S.players[v], isP = S.me >= 0, mine = isP && S.phase === "play" && S.turn === S.me && !me.rank;
+  const opp = []; for (let k = 1; k < n; k++) opp.push((v + k) % n);
+  const pos = opp.length === 1 ? ["t"] : opp.length === 2 ? ["tl", "tr"] : ["tl", "t", "tr"];
+  $("#opps").className = opp.length > 2 ? "o3" : "";
+  $("#opps").innerHTML = opp.map((i, k) => {
+    const p = S.players[i], a = S.turn === i && S.phase === "play" && !p.rank && !p.gone;
+    return '<div class="opp ' + pos[k] + '" data-p="' + i + '"><div class="av ' + (a ? "act" : "") + (p.rank || p.gone ? " out" : "") + '" style="' + avStyle(i, p) + '">' + (p.ph ? "" : ini(p.name)) + '<span class="cnt">' + (p.rank ? "#" + p.rank : p.gone ? "left" : "▤ " + p.n) + '</span></div><div class="np ' + (a ? "act" : "") + '"><b>' + (a ? "★ " : "") + esc(p.name) + (p.bot ? " 🤖" : "") + '</b><small>' + (p.uno && !p.rank ? "UNO!" : p.vuln ? "NO UNO!" : a ? (p.bot ? "THINKING…" : "PLAYING…") : p.rank ? "FINISHED" : p.gone ? "LEFT" : p.on ? "WAITING" : "OFFLINE") + '</small><div class="bar ' + (a ? "cur" : "") + '"><i></i></div></div></div>';
+  }).join("");
+  $("#topW").innerHTML = cardH(S.top, "big" + (pendFly ? " land" : "")).replace('class="card', 'id="top" class="card');
+  $("#cdot").style.cssText = "background:" + HEX[S.color] + ";color:" + HEX[S.color];
+  $("#orbit").classList.toggle("rev", S.dir < 0);
+  $("#dn").textContent = S.deckN;
+  $("#specB").lastChild.textContent = S.specs;
+  $("#me").innerHTML = '<div class="av ' + (mine ? "act" : "") + '" style="' + avStyle(v, me) + '">' + (me.ph ? "" : ini(me.name)) + '</div><div class="np ' + (mine ? "act" : "") + '"><b>' + (mine ? "★ " : "") + (isP ? (me.name === "You" ? "You" : "You (" + esc(me.name) + ")") : esc(me.name) + " · watching") + '</b><small>' + (me.rank ? "FINISHED #" + me.rank : mine ? "YOUR TURN!" : "WAITING") + '</small><div class="bar ' + (mine ? "cur" : "") + '"><i></i></div></div>';
+  const h = $("#hand"), hn = S.hand.length, avail = h.clientWidth - 28, step = hn > 1 ? Math.max(20, Math.min(46, (avail - 64) / (hn - 1))) : 0, mid = (hn - 1) / 2, rot = Math.min(4, 30 / Math.max(hn, 1));
+  h.className = "hand" + (mine ? " mine" : "");
+  h.innerHTML = S.hand.map((c, i) => {
+    const ok = mine && playableC(c) && (!S.drawn || i === hn - 1);
+    return cardH(c, (ok ? "ok" : "") + (sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (i ? step - 64 : 0) + 'px;--rot:' + ((i - mid) * rot).toFixed(1) + 'deg;--dy:' + (Math.pow(i - mid, 2) * (hn > 8 ? .25 : .8)).toFixed(1) + 'px;z-index:' + i + '"');
+  }).join("");
+  const st = unoState(), ub = $("#unoB");
+  ub.className = "unob " + st; ub.innerHTML = st === "call" ? "<span>CALL UNO</span>" : st === "catch" ? "<span>CATCH</span>" : st === "called" ? "<span>UNO</span><small>CALLED</small>" : "<span>UNO</span><small>LOCKED</small>";
+  $("#passB").classList.toggle("hide", !(mine && S.drawn && S.pend === 0));
+  $("#hint").textContent = S.phase === "over" ? "" : !isP ? "Watching: " + S.players[S.turn].name + " is playing…" : me.rank ? "You finished #" + me.rank + ". Watching the rest…" : mine ? (S.pend ? "Stack a " + S.pt + " or draw " + S.pend : S.drawn ? "Play the drawn card or pass the turn" : "Play a matching card or pick up from the deck") : S.players[S.turn].name + " is playing…";
+}
+setInterval(() => {
+  if (!S || S.phase !== "play") return; const left = S.dl - Date.now(), b = document.querySelector(".bar.cur i");
+  if (b) b.style.width = Math.max(0, left / S.TL * 100) + "%";
+  if (S.me >= 0 && S.turn === S.me && left < 5000 && left > 0 && Math.round(left / 200) % 5 === 0) SFX.tick();
+}, 200);
+
+/* ===== Input ===== */
+function attempt(i, el) {
+  if (!S || S.phase !== "play" || S.me < 0 || S.turn !== S.me) { SFX.err(); render(); return toast("Wait for your turn"); }
+  const c = S.hand[i]; if (!c) return;
+  if (!playableC(c) || (S.drawn && i !== S.hand.length - 1)) {
+    SFX.err(); sel = -1; render();
+    return toast(c.v === "+4" && !S.pend && S.hand.some(h => h.c === S.color) ? "You have a " + S.color + " card, +4 not allowed" : S.pend ? "Stack a " + S.pt + " or draw" : "That card can’t be played");
   }
-  const src = srcEl ? srcEl.getBoundingClientRect() : null; clearInterval(tmr);
-  if (c.c === "wild") ring(col => play(0, i, col, src)); else play(0, i, null, src);
+  lastSrc = el ? el.getBoundingClientRect() : null; sel = -1;
+  if (c.c === "wild") ring(col => send({t: "play", i, color: col})); else send({t: "play", i});
 }
 function ring(cb) {
   const r = document.createElement("div"); r.className = "ring"; const t = document.getElementById("top").getBoundingClientRect(), tb = $("#table").getBoundingClientRect();
@@ -470,52 +417,55 @@ H.addEventListener("pointermove", e => { if (!drag) return; const dx = e.clientX
   if (drag.mv && dy < 0) { drag.c.style.transition = "none"; drag.c.style.zIndex = 99; drag.c.style.transform = "translate(" + dx + "px," + dy + "px) scale(1.12)"; } });
 H.addEventListener("pointerup", e => { if (!drag) return; const d = drag, dy = e.clientY - d.y; drag = null;
   if (dy < -80) return attempt(d.i, d.c);
-  if (!d.mv) { if (!G) return; if (G.sel === d.i) return attempt(d.i, d.c); G.sel = d.i; SFX.tick(); return render(); }
+  if (!d.mv) { if (!S) return; if (sel === d.i) return attempt(d.i, d.c); sel = d.i; SFX.tick(); return render(); }
   render(); });
-H.addEventListener("pointercancel", () => { drag = null; if (G) render(); });
+H.addEventListener("pointercancel", () => { drag = null; if (S && S.phase !== "lobby") render(); });
 $("#deckW").onclick = () => {
-  if (!G || G.over || G.turn !== 0 || G.p[0].rank) { SFX.err(); return; }
-  if (G.drawn) { SFX.err(); return toast("Play the drawn card or tap Pass Turn"); }
-  clearTimeout(bt); G.p[0].strikes = 0;
-  if (G.pend > 0) { takePending(0); return endTurn(); }
-  drawN(0, 1); SFX.draw(); G.drawn = true; addLog(G.p[0].name + " drew a card."); flyBack(0, 1); render();
+  if (!S || S.phase !== "play" || S.me < 0 || S.turn !== S.me) { SFX.err(); return; }
+  if (S.drawn) { SFX.err(); return toast("Play the drawn card or tap Pass Turn"); }
+  send({t: "draw"});
 };
-$("#passB").onclick = () => { if (G.turn !== 0 || !G.drawn) return; G.p[0].strikes = 0; addLog(G.p[0].name + " passed."); SFX.play(); endTurn(); };
+$("#passB").onclick = () => { SFX.play(); send({t: "pass"}); };
 $("#unoB").onclick = () => {
-  if (!G || G.over) return; const s = unoState(), b = $("#unoB");
-  if (s === "call") { G.p[0].uno = true; if (G.vuln && G.vuln.i === 0) G.vuln = null; SFX.uno(); haptic("medium"); toast("UNO!"); addLog(G.p[0].name + " called UNO."); }
-  else if (s === "catch") { toast("Tap the player’s avatar to catch them"); }
-  else if (s === "locked" && !G.p[0].rank) { drawN(0, 1); SFX.err(); toast("False UNO call! +1 card"); addLog(G.p[0].name + " made a false UNO call. +1 card."); flyBack(0, 1); b.className = "unob bad"; b.innerHTML = "<span>ACCUSE FALSE</span>"; setTimeout(render, 900); return; }
-  render();
+  if (!S || S.phase !== "play" || S.me < 0) return; const s = unoState();
+  if (s === "call" || (s === "locked" && !S.players[S.me].rank)) send({t: "uno"});
+  else if (s === "catch") toast("Tap the player’s avatar to catch them");
 };
-$("#opps").onclick = e => {
-  const o = e.target.closest(".opp"); if (!o || !G || G.over) return; const i = +o.dataset.p;
-  if (G.vuln && G.vuln.i === i && Date.now() < G.vuln.until) doCatch(i, 0);
-  else { drawN(0, 1); SFX.err(); toast("False alarm! +1 card"); addLog(G.p[0].name + " falsely accused " + G.p[i].name + ". +1 card."); flyBack(0, 1); const b = $("#unoB"); b.className = "unob bad"; b.innerHTML = "<span>ACCUSE FALSE</span>"; setTimeout(render, 900); }
-};
-$("#leave").onclick = toLobby;
+$("#opps").onclick = e => { const o = e.target.closest(".opp"); if (!o || !S || S.phase !== "play" || S.me < 0) return; send({t: "catch", i: +o.dataset.p}); };
 
 /* ===== Modals ===== */
 function openM(h, keep) { $("#modal").innerHTML = h; $("#modal").onclick = null; $("#mask").classList.remove("hide"); $("#mask").dataset.keep = keep ? "1" : ""; }
-function closeM() { $("#mask").classList.add("hide"); }
+function closeM() { chatOpen = false; $("#mask").classList.add("hide"); }
 $("#mask").onclick = e => { if (e.target.id === "mask" && !e.target.dataset.keep) closeM(); };
 const mh = (ic, t, s) => '<div class="mh"><div class="mic">' + ic + '</div><div><h2>' + t + '</h2><small>' + s + '</small></div><button class="x" id="cx" aria-label="Close">✕</button></div>';
 const bx = () => { $("#cx").onclick = closeM; };
-$("#logB").onclick = () => { if (!G) return; openM(mh("📜", "MOVE LOG", G.log.length + " EVENTS LOGGED") + '<div class="sc">' + G.log.slice().reverse().map(l => '<div class="ev">' + esc(l) + '</div>').join("") + '</div>'); bx(); };
-$("#specB").onclick = () => { openM(mh("👁", "SPECTATORS", "0 WATCHING") + '<div class="lp" style="background:#1c1f19"><div class="lbl" style="text-align:left">ROOM CODE</div><div style="display:flex;align-items:center;gap:10px"><div style="font:800 40px var(--disp);letter-spacing:.06em;flex:1;background:linear-gradient(90deg,#8f8bff,#ff7ad9);-webkit-background-clip:text;background-clip:text;color:transparent">' + ROOM + '</div><button class="sq" id="cc" aria-label="Copy">⧉</button><button class="go" id="sh" style="flex:none;height:44px;padding:0 16px;font-size:15px;background:#5b4be0;box-shadow:0 4px 0 #3a2fa0">SHARE</button></div></div><p style="text-align:center;color:var(--mute);margin:4px;font-weight:500">Share the room code or invite link to let others watch your match live.</p>'); bx();
-  $("#cc").onclick = () => { try { navigator.clipboard.writeText(ROOM); } catch (e) {} toast("Room code copied"); };
-  $("#sh").onclick = () => { const u = $("#link").textContent; if (navigator.share) navigator.share({title: "UNO", text: "Join my UNO room " + ROOM, url: u}).catch(() => {}); else { try { navigator.clipboard.writeText(u); } catch (e) {} toast("Invite link copied"); } }; };
-$("#chatB").onclick = () => {
-  if (!G) return; openM(mh("💬", "ROOM CHAT", "LIVE DISCUSSION") + '<div class="sc" id="ms" style="min-height:150px"></div><div class="chatin"><input id="ci" placeholder="Say something…" maxlength="120"><button class="sq" id="cs" aria-label="Send">➤</button></div>'); bx();
-  const dr = () => { const m = $("#ms"); if (!m) return; m.innerHTML = G.chat.map(x => '<div class="msg ' + (x.me ? "me2" : "") + '"><em>' + esc(x.n) + '</em>' + esc(x.t) + '</div>').join(""); m.scrollTop = 1e6; }; dr();
-  const send = () => { const v = $("#ci").value.trim(); if (!v) return; $("#ci").value = ""; G.chat.push({n: G.p[0].name, t: v, me: true}); SFX.play(); dr();
-    const bs = G.p.filter(p => p.bot && inGame(p)); if (bs.length && Math.random() < .8) setTimeout(() => { if (!G) return; const b = bs[Math.random() * bs.length | 0]; G.chat.push({n: b.name, t: ["Nice move!", "You won’t beat me 😎", "Draw four incoming…", "GG", "Hmm, thinking…"][Math.random() * 5 | 0]}); dr(); SFX.turn(); }, 1000); };
-  $("#cs").onclick = send; $("#ci").onkeydown = e => { if (e.key === "Enter") send(); };
+$("#logB").onclick = () => { if (!S) return; openM(mh("📜", "MOVE LOG", S.log.length + " EVENTS LOGGED") + '<div class="sc">' + S.log.slice().reverse().map(l => '<div class="ev">' + esc(l) + '</div>').join("") + '</div>'); bx(); };
+$("#specB").onclick = () => {
+  if (!S) return;
+  openM(mh("👁", "SPECTATORS", S.specs + " WATCHING") + '<div class="lp" style="background:#1c1f19"><div class="lbl" style="text-align:left">ROOM CODE</div><div style="display:flex;align-items:center;gap:10px"><div style="font:800 40px var(--disp);letter-spacing:.06em;flex:1;background:linear-gradient(90deg,#8f8bff,#ff7ad9);-webkit-background-clip:text;background-clip:text;color:transparent">' + S.code + '</div><button class="sq" id="cc" aria-label="Copy">⧉</button><button class="go" id="sh" style="flex:none;height:44px;padding:0 16px;font-size:15px;background:#5b4be0;box-shadow:0 4px 0 #3a2fa0">SHARE</button></div></div><p style="text-align:center;color:var(--mute);margin:4px;font-weight:500">Share the room code or invite link to let others watch your match live.</p>'); bx();
+  $("#cc").onclick = () => { copyText(S.code); toast("Room code copied"); }; $("#sh").onclick = share;
 };
+function drawChat() {
+  const m = $("#ms"); if (!m || !S) return;
+  m.innerHTML = S.chat.map(x => '<div class="msg ' + (x.id === HELLO.uid ? "me2" : "") + '"><em>' + esc(x.n) + '</em>' + esc(x.t) + '</div>').join(""); m.scrollTop = 1e6;
+}
+$("#chatB").onclick = () => {
+  if (!S) return; openM(mh("💬", "ROOM CHAT", "LIVE DISCUSSION") + '<div class="sc" id="ms" style="min-height:150px"></div><div class="chatin"><input id="ci" placeholder="Say something…" maxlength="120"><button class="sq" id="cs" aria-label="Send">➤</button></div>'); bx();
+  chatOpen = true; drawChat();
+  const go = () => { const v = $("#ci").value.trim(); if (!v) return; $("#ci").value = ""; SFX.play(); send({t: "chat", text: v}); };
+  $("#cs").onclick = go; $("#ci").onkeydown = e => { if (e.key === "Enter") go(); };
+};
+function showResults() {
+  const med = ["🥇", "🥈", "🥉", "4️⃣"], r = S.results || [], me = S.players[S.me], host = !!(me && me.host);
+  openM('<div class="mh"><div class="mic">🏆</div><div><h2>FINAL RANKING</h2><small>' + (S.rewards ? "REWARDS SENT TO THE CHAT" : "NO REWARDS THIS GAME") + '</small></div></div><div class="sc" style="gap:8px">' + r.map((p, k) => '<div class="rank"><div class="n">' + (p.gone ? "–" : med[k] || (k + 1)) + '</div><b>' + esc(p.name) + (p.bot ? " 🤖" : "") + '</b>' + (p.id === HELLO.uid ? '<span class="you">You</span>' : "") + '</div>').join("") + '</div>' + (S.rewards ? "" : '<p style="margin:0;color:var(--mute);font-size:12.5px;text-align:center;font-weight:500">Rewards need 2 or more real players.</p>') + '<div style="display:flex;gap:10px"><button class="go" id="ag"' + (host ? "" : " disabled") + '>' + (host ? "Play again" : "Waiting for host…") + '</button><button class="sq" id="lb" style="width:56px;height:56px;border-radius:17px" aria-label="Leave">⇥</button></div>', true);
+  $("#ag").onclick = () => send({t: "again"}); $("#lb").onclick = closeApp;
+}
+
 $("#helpB").onclick = () => {
   openM(mh("📖", "GAME RULES", "DEFINITIVE GUIDE") + '<div class="sc rl"><h3>1. Core rules</h3><p>Be the first to get rid of every card. The match doesn’t end when one player goes out: the others keep battling for 2nd and 3rd place.</p><p>Everyone starts with 7 cards. The top card of the deck starts the discard pile. Play goes clockwise but can be reversed.</p><h3>2. Making a play</h3><p>Match the top card by <b>color</b> (red, yellow, green, blue) or by <b>value / symbol</b> (0–9, Skip, Reverse, +2). A Wild can be played on any turn. <b>Wild +4 is only legal if you hold no card of the active color.</b></p><p>No playable card? Tap the face-down deck. If the drawn card is playable you can throw it right away, otherwise tap <b>Pass Turn</b>.</p><h3>3. Special cards</h3><table><tr><td>Skip</td><td>Next player is skipped.</td></tr><tr><td>Reverse</td><td>Reverses direction. With 2 players it works like a Skip.</td></tr><tr><td>+2</td><td>Next player draws 2 and loses their turn, unless they stack another +2.</td></tr><tr><td>Wild</td><td>Play on anything and choose a new color.</td></tr><tr><td>Wild +4</td><td>Choose a color. Next player draws 4 and loses their turn, unless they stack another Wild +4.</td></tr></table><h3>4. Stacking</h3><p>If you’re hit by a +2 you may play a +2 to pass the penalty on; the next player must draw the total (+4) unless they stack too. Same for Wild +4 (+8 and up).</p><p><b>No cross-stacking:</b> +2 only on +2, +4 only on +4. If you can’t stack, you automatically draw the whole penalty and your turn is skipped.</p><h3>5. UNO and catching</h3><ul><li>With exactly 1 card left you must tap the UNO button.</li><li>Pre-calling: you can tap it while holding 2 cards, even when it isn’t your turn.</li><li>The UNO button is only for yourself.</li><li>Catching: if a player drops to 1 card and fails to call UNO in time, tap their avatar. They draw +2.</li><li>Wrong accusation: you draw +1 card.</li><li>Tapping your own UNO button when you don’t hold 1 or 2 cards is a false alarm: +1 card.</li></ul><h3>6. Timers and AFK strikes</h3><p>You have 30 seconds per turn; a bar drains under your name. On timeout the game draws for you (applying any penalty) and passes the turn. Every consecutive timeout is an AFK strike. At 3 strikes you’re kicked, your cards are shuffled back and your seat opens.</p><h3>7. Lobby</h3><p>Up to 4 active players. The host (♛) can add bots, kick players and start once there are at least 2 players. Later joiners become spectators and take a seat when one opens.</p><h3>8. Controls</h3><ul><li><b>Tap</b> a card to raise it, tap again to play it.</li><li><b>Drag up</b> beyond 80px to throw a card on the table.</li><li>Wild: a 4-color ring appears on the discard pile; pick a color.</li><li>The glowing ring marks whose turn it is. Orbit rings show the direction.</li><li>Top left leaves the room; Chat sits at the right.</li></ul></div>'); bx();
 };
-lobby();
+$("#pc").textContent = "CONNECTING…"; $("#start").disabled = true;
+connect();
 </script>
 </body>
 </html>
