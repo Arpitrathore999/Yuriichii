@@ -24,6 +24,21 @@ PREFIXES = ["/", "!", "."]
 TASKS = {}
 RESTORED = False
 
+_STYLE_OK = None
+
+def _btn(text, **kwargs):
+    """InlineKeyboardButton that is blue (style=primary) when Kurigram supports it."""
+    global _STYLE_OK
+    if _STYLE_OK is None:
+        try:
+            import inspect
+            _STYLE_OK = "style" in inspect.signature(InlineKeyboardButton.__init__).parameters
+        except Exception:
+            _STYLE_OK = False
+    if _STYLE_OK:
+        kwargs.setdefault("style", "primary")
+    return InlineKeyboardButton(text, **kwargs)
+
 def _esc(value):
     return html.escape(str(value or ""), quote=True)
 
@@ -65,19 +80,68 @@ def _game_caption(game):
     return "\n".join(lines)
 
 def _refresh_kb(game):
-    kwargs = {"callback_data": f"wg:refresh:{game.chat_id}"}
-    try:  # blue button style, only on Kurigram builds that support it
-        import inspect
-        if "style" in inspect.signature(InlineKeyboardButton.__init__).parameters:
-            kwargs["style"] = "primary"
-    except Exception:
-        pass
-    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Refresh Grid", **kwargs)]])
+    return InlineKeyboardMarkup([[_btn("🔄 Refresh Grid", callback_data=f"wg:refresh:{game.chat_id}")]])
 
 def _lobby_kb(chat_id):
     return InlineKeyboardMarkup([[
-        InlineKeyboardButton("➕ Join Game", callback_data=f"wg:join:{chat_id}")
+        _btn("➕ Join Game", callback_data=f"wg:join:{chat_id}")
     ]])
+
+def _grid_link(chat_id, message_id, username=None):
+    """t.me link to the grid message (for the 'Go to Grid' button)."""
+    if not message_id:
+        return None
+    if username:
+        return f"https://t.me/{username}/{message_id}"
+    cid = str(chat_id)
+    if cid.startswith("-100"):
+        return f"https://t.me/c/{cid[4:]}/{message_id}"
+    return None
+
+async def _pin_grid(game):
+    if not game.message_id:
+        return
+    try:
+        await app.pin_chat_message(game.chat_id, game.message_id, disable_notification=True)
+    except Exception as exc:
+        print(f"[WORDGRID] pin failed: {type(exc).__name__}: {exc}", flush=True)
+
+async def _unpin_grid(game):
+    """Unpin the grid and drop the Refresh button once the round is over."""
+    if not game.message_id:
+        return
+    try:
+        await app.unpin_chat_message(game.chat_id, game.message_id)
+    except Exception as exc:
+        print(f"[WORDGRID] unpin failed: {type(exc).__name__}: {exc}", flush=True)
+    try:
+        await app.edit_message_reply_markup(game.chat_id, game.message_id, reply_markup=None)
+    except Exception:
+        pass
+
+MEDALS = ["🥇", "🥈", "🥉"]
+
+def _round_complete_text(game, ordered, winners=None, share=None, extra_lines=None):
+    """ROUND COMPLETE message: MVP + 2nd/3rd in a quote block."""
+    if winners is None:
+        winners = [ordered[0][0]]
+    pts_of = dict(ordered)
+    lines = ["🔲 <b>ROUND COMPLETE</b> 🔲", "", "<b>MVP OF THE ROUND</b>"]
+    for uid in winners:
+        row = f"⭐ {_mention(uid, game.names.get(uid, str(uid)))} — <b>{pts_of[uid]} pts</b>"
+        if share is not None:
+            row += f" · <b>{share:,}</b> Edollers"
+        lines.append(row)
+    rest = [(u, p) for u, p in ordered if u not in winners][:2]
+    if rest:
+        quote = []
+        for i, (u, p) in enumerate(rest):
+            quote.append(f"{MEDALS[i + 1]} {_mention(u, game.names.get(u, str(u)))} — {p} pts")
+        lines.append("<blockquote>" + "\n".join(quote) + "</blockquote>")
+    if extra_lines:
+        lines += [""] + list(extra_lines)
+    lines += ["", "✨ GG everyone! Start another game with /new or /new_hard."]
+    return "\n".join(lines)
 
 async def _ensure_loaded():
     global RESTORED
@@ -136,10 +200,16 @@ async def _start_wager_game(game):
     game.state = "playing"
     game.started_at = datetime.now(timezone.utc)
     game.last_activity = game.started_at
+    shown = list(game.confirmed)[:8]
+    more = len(game.confirmed) - len(shown)
+    players = "\n".join(f"• {_mention(uid, game.names.get(uid, str(uid)))}" for uid in shown)
+    if more > 0:
+        players += f"\n• +{more} more"
     caption = ("<b>⌛ JOINING CLOSED</b>\n"
                f"👥 Players: <b>{len(game.confirmed)}</b>\n"
-               + "\n".join(f"• {_mention(uid, game.names.get(uid, str(uid)))}" for uid in game.confirmed)
-               + "\n\n" + _game_caption(game))
+               + players + "\n\n" + _game_caption(game))
+    if len(caption) > 1000:  # Telegram photo caption limit is 1024
+        caption = _game_caption(game)
     try:
         await app.edit_message_text(game.chat_id, game.lobby_message_id,
             f"✅ <b>Wager game started!</b>\nOnly confirmed players can score.",
@@ -148,6 +218,7 @@ async def _start_wager_game(game):
                                     caption=caption, parse_mode=ParseMode.HTML,
                                     reply_markup=_refresh_kb(game))
         game.message_id = sent.id
+        await _pin_grid(game)
     except Exception as exc:
         print(f"[WORDGRID] wager start failed: {exc}")
         await _refund_players(game)
@@ -176,8 +247,20 @@ async def _send_hint(game, automatic=False, uid=None):
 
 async def _end_inactive(game):
     game.state = "finished"
+    refunded = False
+    if game.mode == "wager" and game.confirmed and not game.payout_done:
+        try:
+            await _refund_players(game)
+            refunded = True
+        except Exception as exc:
+            print(f"[WORDGRID] refund failed: {exc}", flush=True)
+    await _unpin_grid(game)
     try:
-        await app.send_message(game.chat_id, "⌛ <b>WORDGRID ENDED</b>\nNo valid word was found for 30 minutes.")
+        await app.send_message(
+            game.chat_id,
+            "⌛ <b>WORDGRID ENDED</b>\nNo valid word was found for 30 minutes."
+            + ("\n💸 Entry fees have been refunded." if refunded else ""),
+            parse_mode=ParseMode.HTML)
     except Exception:
         pass
     remove_game(game.chat_id)
@@ -193,27 +276,22 @@ async def _update_grid_message(game):
     await app.edit_message_media(game.chat_id, game.message_id, media, reply_markup=_refresh_kb(game))
 
 async def _finish_game(game):
+    if game.state == "finished":
+        return
     game.state = "finished"
     ordered = sorted(game.scores.items(), key=lambda x: (-x[1], game.names.get(x[0], "").lower()))
+    await _unpin_grid(game)
     if not ordered:
-        caption = "🏁 <b>ROUND COMPLETE</b> 🏁\n\nNo player scored this round."
-        await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
+        await app.send_message(
+            game.chat_id,
+            "🔲 <b>ROUND COMPLETE</b> 🔲\n\nNo player scored this round.\n\n"
+            "✨ GG everyone! Start another game with /new or /new_hard.",
+            parse_mode=ParseMode.HTML)
     elif game.mode == "wager":
         await _pay_winner(game, ordered)
     else:
-        uid, points = ordered[0]
-        caption = ("⠀⠀ 🏁 <b>ROUND COMPLETE</b> 🏁\n\n"
-                   "MVP OF THE ROUND\n"
-                   f"⭐ {_mention(uid, game.names.get(uid, str(uid)))} — {points} pts\n\n"
-                   "✨ GG everyone! Start another game with /new or /new_hard.")
-        try:
-            photos = await app.get_chat_photos(uid, limit=1)
-            if photos:
-                await app.send_photo(game.chat_id, photos[0].file_id, caption=caption, parse_mode=ParseMode.HTML)
-            else:
-                await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
-        except Exception:
-            await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
+        await app.send_message(game.chat_id, _round_complete_text(game, ordered),
+                               parse_mode=ParseMode.HTML)
     await _record_stats(game)
     remove_game(game.chat_id)
     await delete_saved_game(game.chat_id)
@@ -241,14 +319,14 @@ async def _make_wager_winner_card(uid, name, points, prize, pool, tax, hard):
     avatar_box = (70, 220, 330, 480)
     avatar = None
     try:
-        photos = await app.get_chat_photos(int(uid), limit=1)
-        if photos:
-            downloaded = await app.download_media(photos[0].file_id, in_memory=True)
+        async for photo in app.get_chat_photos(int(uid), limit=1):
+            downloaded = await app.download_media(photo.file_id, in_memory=True)
             if downloaded:
                 if hasattr(downloaded, "getvalue"):
                     avatar = Image.open(io.BytesIO(downloaded.getvalue())).convert("RGB")
                 elif isinstance(downloaded, bytes):
                     avatar = Image.open(io.BytesIO(downloaded)).convert("RGB")
+            break
     except Exception:
         avatar = None
     if avatar is not None:
@@ -293,23 +371,13 @@ async def _pay_winner(game, ordered):
         await col.update_one({"_id": int(uid)}, {"$inc": {"coins": share}}, upsert=True)
     if tax:
         await col.update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": tax}}, upsert=True)
-    lines = "\n".join(f"🏆 {_mention(uid, game.names.get(uid, str(uid)))} — {top_points} pts · {share:,} Edollers"
-                       for uid in winners)
-    caption = ("🏁 <b>WAGER ROUND COMPLETE</b> 🏁\n\n"
-               f"<b>{'WINNERS' if len(winners)>1 else 'MVP OF THE ROUND'}</b>\n{lines}\n\n"
-               f"💰 Total Pool: <b>{total_pool:,}</b>\n"
-               f"🎁 Prize Paid: <b>{share*len(winners):,}</b>\n"
-               f"🪙 Elara Tax (10%): <b>{tax:,}</b>\n"
-               f"🎮 Mode: <b>{'Hard' if game.hard else 'Normal'}</b>")
-    try:
-        winner = winners[0]
-        card = await _make_wager_winner_card(
-            winner, game.names.get(winner, str(winner)), top_points,
-            share, total_pool, tax, game.hard
-        )
-        await app.send_photo(game.chat_id, card, caption=caption, parse_mode=ParseMode.HTML)
-    except Exception:
-        await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
+    caption = _round_complete_text(
+        game, ordered, winners=winners, share=share,
+        extra_lines=[f"💰 Total Pool: <b>{total_pool:,}</b>",
+                     f"🎁 Prize Paid: <b>{share*len(winners):,}</b>",
+                     f"🪙 Elara Tax (10%): <b>{tax:,}</b>",
+                     f"🎮 Mode: <b>{'Hard' if game.hard else 'Normal'}</b>"])
+    await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
 
 async def _record_stats(game):
     if db is None:
@@ -340,6 +408,7 @@ async def free_game(_, message: Message):
                                 caption=_game_caption(game), parse_mode=ParseMode.HTML,
                                 reply_markup=_refresh_kb(game))
     game.message_id = sent.id
+    await _pin_grid(game)
     await save_game(game)
     _schedule_watch(game)
 
@@ -392,7 +461,7 @@ async def join_lobby(_, query):
             "Confirm only if you want to pay and join.",
             parse_mode=ParseMode.HTML,
             reply_markup=InlineKeyboardMarkup([[
-                InlineKeyboardButton("✅ Confirm & Pay", callback_data=f"wg:confirm:{chat_id}")
+                _btn("✅ Confirm & Pay", callback_data=f"wg:confirm:{chat_id}")
             ]]))
         await query.answer("Check your DM to confirm.")
     except Exception:
@@ -501,11 +570,22 @@ async def guess_handler(_, message: Message):
     if not points:
         return
     await save_game(game)
-    await message.reply(
-        f"💎 <b>WORD FOUND!</b>\n\n👤 {_mention(uid, name)}\n"
-        f"WORD: <b>{_esc(game.words[idx])}</b>\nPOINTS: <b>+{points}</b>",
-        parse_mode=ParseMode.HTML)
-    await _update_grid_message(game)
+    link = _grid_link(message.chat.id, game.message_id, getattr(message.chat, "username", None))
+    kb = InlineKeyboardMarkup([[_btn("Go to Grid ➡️", url=link)]]) if link else None
+    try:
+        await message.reply(
+            "💎 <b>WORD UNLOCKED!</b>\n\n"
+            f"👤 <b>{_esc(name)}</b>\n\n"
+            f"<b>WORD: {_esc(game.words[idx].upper())}\n"
+            f"POINTS: +{points}</b> 💎\n\n"
+            "☑️ <i>Added to your score!</i>",
+            parse_mode=ParseMode.HTML, reply_markup=kb)
+    except Exception as exc:
+        print(f"[WORDGRID] unlock reply failed: {type(exc).__name__}: {exc}", flush=True)
+    try:
+        await _update_grid_message(game)
+    except Exception as exc:  # e.g. MESSAGE_NOT_MODIFIED / flood — must not block the round ending
+        print(f"[WORDGRID] grid update failed: {type(exc).__name__}: {exc}", flush=True)
     if game.all_solved():
         await _finish_game(game)
 
@@ -547,7 +627,7 @@ async def _show_leaderboard(chat_id, requester, global_view):
     if len(lines) == 2:
         lines.append("No stats yet.")
     label = "🔄 Switch to Group" if global_view else "🔄 Switch to Global"
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton(label,
+    kb = InlineKeyboardMarkup([[_btn(label,
           callback_data=f"wg:top:{chat_id}:{requester}:{0 if global_view else 1}")]])
     await app.send_message(chat_id, "\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=kb)
 
@@ -571,7 +651,7 @@ async def toggle_top(_, query):
                      f"<b>{int(d.get('points',0))}</b> pts · {int(d.get('wins',0))} wins")
     if len(lines)==2: lines.append("No stats yet.")
     label = "🔄 Switch to Group" if global_view else "🔄 Switch to Global"
-    kb = InlineKeyboardMarkup([[InlineKeyboardButton(label,
+    kb = InlineKeyboardMarkup([[_btn(label,
           callback_data=f"wg:top:{chat_id}:{requester}:{0 if global_view else 1}")]])
     await query.message.edit_text("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=kb)
     await query.answer()
