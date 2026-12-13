@@ -43,26 +43,36 @@ def _mask(word):
     return word[0] + " " + " ".join("_" for _ in word[1:-1]) + " " + word[-1]
 
 def _title(game):
-    return "🟥 HARD WORDGRID" if game.hard else "🟦 WORDGRID"
+    return "HARD MODE CHALLENGE" if game.hard else "WORD GRID CHALLENGE"
+
+def _dash_mask(word):
+    """Reference-style hint: first letter + dashes + length, e.g. P--- (4)."""
+    word = word.upper()
+    return f"{_esc(word[0])}{'-' * (len(word) - 1)} ({len(word)})"
 
 def _game_caption(game):
-    lines = [f"<b>{_title(game)} · {'WAGER' if game.mode == 'wager' else 'FREE'}</b>",
-             "", "<b>Find all 10 hidden words:</b>"]
+    lines = [f"🔠 <b>{_title(game)}</b>", "", "<b>Find these words:</b>"]
     for i, word in enumerate(game.words):
         if i in game.solved_indices:
-            lines.append(f"✅ <b>{_esc(word)}</b>")
+            lines.append(f"✅ <b>{_esc(word.upper())}</b>")
         else:
-            lines.append(f"<code>{_mask(word)}</code>  <i>({len(word)})</i>")
+            lines.append(_dash_mask(word))
     if game.mode == "wager":
         lines += ["", f"💰 Entry: <b>{game.wager:,} Edollers</b>",
                   f"👥 Players: <b>{len(game.confirmed)}</b>"]
-    lines += ["", "Send a word in the group to claim it."]
+    lines += ["", "Send a word in the group to claim it.",
+              "Tap 🔄 <b>Refresh Grid</b> to mark!"]
     return "\n".join(lines)
 
 def _refresh_kb(game):
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("🔄 Refresh Grid", callback_data=f"wg:refresh:{game.chat_id}")
-    ]])
+    kwargs = {"callback_data": f"wg:refresh:{game.chat_id}"}
+    try:  # blue button style, only on Kurigram builds that support it
+        import inspect
+        if "style" in inspect.signature(InlineKeyboardButton.__init__).parameters:
+            kwargs["style"] = "primary"
+    except Exception:
+        pass
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 Refresh Grid", **kwargs)]])
 
 def _lobby_kb(chat_id):
     return InlineKeyboardMarkup([[
