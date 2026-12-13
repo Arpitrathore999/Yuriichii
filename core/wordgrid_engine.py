@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import io
+import os
 import random
 from datetime import datetime, timezone
 from typing import Optional
@@ -80,30 +81,108 @@ def _make_grid(words: list[str], hard: bool):
             return grid, placements
     raise RuntimeError("Could not create a complete WordGrid board")
 
+# ── Grid image renderer ───────────────────────────────────────────────────────
+# Look: white board, thin light-grey grid, Montserrat letters, soft pink
+# rounded "pill" over every solved word (same style as WordGridRobot).
+_FONT_CANDIDATES = [
+    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                 "assets", "fonts", "Montserrat-Regular.ttf"),
+    "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+]
+_FONT_CACHE: dict[int, ImageFont.FreeTypeFont] = {}
+
+BG_COLOR = (255, 255, 255)
+LINE_COLOR = (205, 205, 205)
+TEXT_COLOR = (38, 38, 38)
+HILITE_COLOR = (255, 148, 148)
+HILITE_ALPHA = 150          # 0-255, pink pill strength
+_SS = 3                     # supersampling factor (smooth pill edges)
+
+
+RENDERER_VERSION = "white-pink-v2"
+
+
+def _load_font(size: int):
+    font = _FONT_CACHE.get(size)
+    if font is not None:
+        return font
+    for path in _FONT_CANDIDATES:
+        try:
+            font = ImageFont.truetype(path, size)
+            break
+        except Exception:
+            font = None
+    if font is None:
+        try:
+            font = ImageFont.load_default(size)
+        except Exception:
+            font = ImageFont.load_default()
+    _FONT_CACHE[size] = font
+    if len(_FONT_CACHE) == 1:
+        print(f"[WORDGRID] renderer={RENDERER_VERSION} font={getattr(font, 'path', 'default')}", flush=True)
+    return font
+
+
 def _render_grid_image(grid, solved_placements, hard: bool) -> bytes:
-    cell = 62 if hard else 68
-    pad = 18
     rows, cols = len(grid), len(grid[0])
-    img = Image.new("RGB", (cols*cell+pad*2, rows*cell+pad*2), (14,17,25))
+    cell = 52 if hard else 58
+    pad = 18
+    W, H = cols * cell + pad * 2, rows * cell + pad * 2
+    S = _SS
+
+    # 1) white board + thin grid lines (supersampled, downscaled later)
+    img = Image.new("RGB", (W * S, H * S), BG_COLOR)
     draw = ImageDraw.Draw(img)
-    try:
-        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 30)
-    except Exception:
-        font = ImageFont.load_default()
-    for i, placement in enumerate(solved_placements):
-        points = [(pad+c*cell+cell/2, pad+r*cell+cell/2) for r,c in placement["cells"]]
-        if len(points) > 1:
-            draw.line(points, fill=LINE_COLORS[i % len(LINE_COLORS)], width=int(cell*.72))
+    x0, y0 = pad * S, pad * S
+    x1, y1 = (pad + cols * cell) * S, (pad + rows * cell) * S
+    lw = max(1, S)  # ~1px after downscale
+    for c in range(cols + 1):
+        x = (pad + c * cell) * S
+        draw.line([(x, y0), (x, y1)], fill=LINE_COLOR, width=lw)
+    for r in range(rows + 1):
+        y = (pad + r * cell) * S
+        draw.line([(x0, y), (x1, y)], fill=LINE_COLOR, width=lw)
+
+    # 2) pink rounded pills for solved words (one merged mask → uniform colour)
+    if solved_placements:
+        mask = Image.new("L", img.size, 0)
+        md = ImageDraw.Draw(mask)
+        radius = cell * 0.40 * S
+        for placement in solved_placements:
+            pts = [((pad + c * cell + cell / 2) * S, (pad + r * cell + cell / 2) * S)
+                   for r, c in placement["cells"]]
+            if not pts:
+                continue
+            (ax, ay), (bx, by) = pts[0], pts[-1]
+            if len(pts) > 1:
+                md.line([(ax, ay), (bx, by)], fill=HILITE_ALPHA, width=int(radius * 2))
+            for (px, py) in (pts[0], pts[-1]):
+                md.ellipse((px - radius, py - radius, px + radius, py + radius),
+                           fill=HILITE_ALPHA)
+        pink = Image.new("RGB", img.size, HILITE_COLOR)
+        img = Image.composite(pink, img, mask.point(lambda v: v))
+        # composite() treats mask as 0-255 blend → v/255 strength, as wanted
+        draw = ImageDraw.Draw(img)
+
+    # 3) letters, centred in each cell
+    font = _load_font(int(cell * 0.46 * S))
+    cap = font.getbbox("H")
+    cap_h = cap[3] - cap[1]
     for r in range(rows):
         for c in range(cols):
-            x, y = pad+c*cell, pad+r*cell
-            draw.rectangle((x,y,x+cell,y+cell), outline=(115,125,145), width=2)
             ch = str(grid[r][c]).upper()
-            b = draw.textbbox((0,0), ch, font=font)
-            draw.text((x+(cell-(b[2]-b[0]))/2, y+(cell-(b[3]-b[1]))/2-4),
-                      ch, font=font, fill=(250,250,255))
+            bb = font.getbbox(ch)
+            cx = (pad + c * cell + cell / 2) * S
+            cy = (pad + r * cell + cell / 2) * S
+            tx = cx - (bb[0] + bb[2]) / 2
+            ty = cy - cap_h / 2 - cap[1]
+            draw.text((tx, ty), ch, font=font, fill=TEXT_COLOR)
+
+    img = img.resize((W, H), Image.LANCZOS)
     out = io.BytesIO()
-    img.save(out, "PNG")
+    img.save(out, "PNG", optimize=True)
     return out.getvalue()
 
 class WordGridGame:
