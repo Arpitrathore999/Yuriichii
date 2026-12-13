@@ -24,20 +24,19 @@ PREFIXES = ["/", "!", "."]
 TASKS = {}
 RESTORED = False
 
-_STYLE_OK = None
-
 def _btn(text, **kwargs):
-    """InlineKeyboardButton that is blue (style=primary) when Kurigram supports it."""
-    global _STYLE_OK
-    if _STYLE_OK is None:
-        try:
-            import inspect
-            _STYLE_OK = "style" in inspect.signature(InlineKeyboardButton.__init__).parameters
-        except Exception:
-            _STYLE_OK = False
-    if _STYLE_OK:
-        kwargs.setdefault("style", "primary")
-    return InlineKeyboardButton(text, **kwargs)
+    """InlineKeyboardButton that is blue. Kurigram compares the style with the
+    enums.ButtonStyle members, so a plain string such as "primary" is ignored."""
+    try:
+        from pyrogram.enums import ButtonStyle
+        kwargs.setdefault("style", ButtonStyle.PRIMARY)
+    except Exception:  # older Kurigram without button styles
+        kwargs.pop("style", None)
+    try:
+        return InlineKeyboardButton(text, **kwargs)
+    except TypeError:
+        kwargs.pop("style", None)
+        return InlineKeyboardButton(text, **kwargs)
 
 def _esc(value):
     return html.escape(str(value or ""), quote=True)
@@ -601,8 +600,8 @@ async def refresh_grid(_, query):
     except Exception:
         await query.answer("Could not refresh grid.", show_alert=True)
 
-@app.on_message(filters.command("wordtop", prefixes=PREFIXES) & filters.group)
-async def wordtop(_, message: Message):
+@app.on_message(filters.command(["gridtop", "gridleaders"], prefixes=PREFIXES) & filters.group)
+async def gridtop(_, message: Message):
     await _ensure_loaded()
     await _show_leaderboard(message.chat.id, message.from_user.id, global_view=True)
 
@@ -687,7 +686,7 @@ async def gridhelp(_, message: Message):
         "<code>/grid amount</code> — Normal wager game\n"
         "<code>/gridhard amount</code> — Hard wager game\n"
         "<code>/hint</code> — One free daily hint; extra hints cost 500 Edollers\n"
-        "<code>/wordtop</code> — Global / group Top 10\n"
+        "<code>/gridtop</code> — Global / group Top 10\n"
         "<code>/gridstats</code> — Your personal stats\n"
         "<code>/gridhelp</code> — Show this help\n\n"
         "<b>Rules</b>\n"
