@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chess</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#6b6a9c">
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:light;--stage:#6b6a9c;--bar:#d9d9d9;--ink:#2a2a6e;--mute:#8a8a8a;--y:#fff176;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--bs:min(100vw,calc(100dvh - 330px - var(--sat) - var(--sab)))}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden}
+body{background:var(--stage);font:500 16px/1.3 Roboto,system-ui,-apple-system,"Segoe UI",sans-serif;color:#222;user-select:none;-webkit-user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.app{position:fixed;inset:0;display:flex;flex-direction:column;padding-top:var(--sat);padding-bottom:var(--sab)}
+.hide{display:none!important}
+.bar{height:78px;background:var(--bar);display:flex;align-items:center;gap:12px;padding:0 10px;flex:none}
+.av{width:56px;height:56px;border-radius:50%;background:#fff center/cover;display:grid;place-items:center;color:#fff;font-weight:700;font-size:24px;flex:none;overflow:hidden}
+.av svg{width:100%;height:100%;fill:#c9c9c9}
+.who{flex:1;min-width:0}
+.nm{font-size:22px;font-weight:600;color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.15}
+.bar.act .nm{color:var(--ink)}
+.sub{display:flex;gap:8px;align-items:center;margin-top:2px;color:#777;font-size:17px}
+.rt{background:#0a8a1c;color:#fff;border-radius:5px;padding:0 7px;font-weight:700;font-size:16px;line-height:23px}
+.ck{width:92px;height:58px;border-radius:8px;background:#f1f1f1;display:grid;place-items:center;font:700 30px/1 Roboto,system-ui,sans-serif;color:#666;box-shadow:inset 0 0 0 1px #cfcfcf;flex:none;font-variant-numeric:tabular-nums}
+.bar.act .ck{color:var(--ink)}.ck.low{color:#d32f2f!important}
+.stage{flex:1;min-height:0;display:grid;place-items:center;position:relative}
+.bwrap{width:var(--bs);height:var(--bs);position:relative;border:3px solid #e6e6e6;border-radius:6px;background:#e6e6e6;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+.board{width:100%;height:100%;display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr)}
+.sq{position:relative;display:grid;place-items:center}
+.sq.l{background:#cdcdcd}.sq.d{background:#808080}
+.sq.last::before{content:"";position:absolute;inset:0;background:rgba(150,220,70,.55)}
+.sq.sel::before{content:"";position:absolute;inset:0;background:rgba(255,235,59,.7)}
+.sq.chk::before{content:"";position:absolute;inset:0;background:radial-gradient(circle,rgba(255,40,40,.95) 0,rgba(255,40,40,.5) 55%,transparent 75%)}
+.sq .dot{position:absolute;width:30%;height:30%;border-radius:50%;background:rgba(20,20,60,.4)}
+.sq .ring{position:absolute;inset:4%;border-radius:50%;border:4px solid rgba(20,20,60,.4)}
+.co{position:absolute;font-size:calc(var(--bs)/8*.2);font-weight:700;opacity:.65;pointer-events:none}
+.co.r{left:3px;top:1px}.co.f{right:3px;bottom:0}.sq.l .co{color:#7a7a7a}.sq.d .co{color:#d0d0d0}
+.pc{width:94%;height:94%;position:relative;z-index:1;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;pointer-events:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.25))}
+.pc.w{fill:#fff;stroke:#161616;--dt:#222}.pc.b{fill:#262626;stroke:#000;--dt:#e8e8e8}
+.pc .d{fill:none;stroke:var(--dt);stroke-width:1.5}.pc .e{fill:var(--dt);stroke:none}
+.acts{height:70px;background:#dcdcdc;display:flex;align-items:center;justify-content:space-between;padding:0 6px;flex:none}
+.ab{flex:1;display:flex;flex-direction:column;align-items:center;gap:1px;color:#555;font-size:15px;position:relative;height:100%;justify-content:center}
+.ab svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.ab:disabled{color:#bdbdbd}
+.ab.menu{flex:none;width:62px}.ab.menu svg{width:34px;height:34px;stroke-width:3}
+.badge{position:absolute;top:10px;right:10px;background:#e53935;color:#fff;border-radius:10px;font-size:12px;min-width:18px;line-height:18px;text-align:center;padding:0 4px}
+.half{font:700 24px/30px Roboto,sans-serif}
+/* dialogs */
+.dlg{position:absolute;inset:0;display:grid;place-items:center;z-index:20;padding:10px}
+.dbox{width:100%;max-width:520px;background:rgba(38,38,38,.94);color:#fff;border-radius:22px;box-shadow:0 8px 30px rgba(0,0,0,.5);overflow:hidden}
+.dtxt{padding:26px 24px 16px;font-size:24px;line-height:1.3}
+.dtxt ul{margin:12px 0 0;padding-left:34px}.dtxt li{margin:3px 0}
+.dtxt small{display:block;margin-top:14px;font-size:20px;color:#ddd}
+.dbtns{display:flex;background:rgba(120,120,120,.55)}
+.dbtns button{flex:1;padding:20px 8px;font-size:25px;color:var(--y);font-weight:500}
+.dbtns button+button{border-left:1px solid rgba(255,255,255,.12)}
+.dbtns button:disabled{color:#aaa}
+.slider{padding:0 24px 6px}.slider .lab{text-align:center;font-size:20px;margin-bottom:6px}
+.slider input[type=range]{width:100%;accent-color:#fff}
+.tog{display:flex;align-items:center;justify-content:center;gap:14px;padding:6px 0 18px;font-size:22px}
+.tog button{width:62px;height:26px;border-radius:14px;background:#777;position:relative}
+.tog button i{position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;transition:left .15s}
+.tog button.on{background:#9fa8da}.tog button.on i{left:38px}
+.promo{display:flex;gap:10px;justify-content:center;padding:6px 10px 20px}
+.promo button{width:74px;height:74px;border-radius:14px;background:#cfcfcf;display:grid;place-items:center}
+.promo svg{width:64px;height:64px}
+/* drawer + panel */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:40}
+.drawer{position:fixed;left:0;top:0;bottom:0;width:78%;max-width:340px;background:#ececec;z-index:41;display:flex;flex-direction:column;padding-top:var(--sat)}
+.dh{background:#bdbdbd;padding:20px 16px;display:flex;flex-direction:column;gap:8px}
+.dh .av{width:62px;height:62px}.dh b{font-size:22px}
+.di{display:flex;gap:16px;align-items:center;padding:17px 18px;font-size:19px;color:#444;border-bottom:1px solid #dadada;text-align:left;width:100%}
+.di svg{width:26px;height:26px;stroke:#444;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.panel{position:fixed;left:0;right:0;bottom:0;top:22%;background:#f4f4f4;z-index:41;display:flex;flex-direction:column;border-radius:18px 18px 0 0;padding-bottom:var(--sab)}
+.tabs{display:flex;background:#dcdcdc;border-radius:18px 18px 0 0}
+.tabs button{flex:1;padding:15px 4px;font-size:18px;color:#555;position:relative}
+.tabs button.on{color:var(--ink);font-weight:700;box-shadow:inset 0 -3px 0 var(--ink)}
+.pbody{flex:1;overflow-y:auto;padding:10px 14px;user-select:text;-webkit-user-select:text}
+.nt{width:100%;border-collapse:collapse;font-size:19px}.nt td{padding:8px 6px;border-bottom:1px solid #e2e2e2}.nt td:first-child{color:#999;width:44px}
+.msg{background:#fff;border-radius:14px;padding:7px 12px;margin:6px 0;max-width:86%;box-shadow:0 1px 2px rgba(0,0,0,.12);font-size:17px;word-break:break-word}
+.msg.me{margin-left:auto;background:#d9dcff}.msg em{display:block;font-style:normal;font-size:12px;color:#777;font-weight:600}
+.cin{display:flex;gap:8px;padding:8px 10px;background:#e6e6e6}.cin input{flex:1;min-width:0;border:1.5px solid #bbb;border-radius:18px;padding:11px 14px;font:inherit;user-select:text;-webkit-user-select:text}
+.cin button{background:var(--ink);color:#fff;border-radius:18px;padding:0 18px;font-weight:700}
+.empty{color:#999;text-align:center;padding:30px 10px}
+.toast{position:fixed;top:calc(var(--sat) + 70px);left:50%;transform:translateX(-50%);background:rgba(30,30,30,.9);color:#fff;border-radius:20px;padding:9px 18px;font-size:15px;z-index:60;max-width:90%;text-align:center;pointer-events:none}
+.pcard{background:#fff;border-radius:14px;padding:12px 14px;margin:6px 0;display:flex;gap:12px;align-items:center}
+.pcard .av{width:40px;height:40px;font-size:18px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="P" viewBox="0 0 45 45"><circle cx="22.5" cy="13" r="5.4"/><path d="M17 21.5h11c1 5 3.5 7.5 4.5 10H12.5c1-2.5 3.5-5 4.5-10z"/><rect x="10.5" y="31.5" width="24" height="6" rx="2.2"/></symbol>
+<symbol id="R" viewBox="0 0 45 45"><path d="M11 37.5v-5h23v5zM13.5 32.5v-12h18v12zM11.5 20.5v-10h5v4h3v-4h5v4h3v-4h5v10z"/><path class="d" d="M13.5 26h18"/></symbol>
+<symbol id="N" viewBox="0 0 45 45"><path d="M11 37.5v-5h23v5z"/><path d="M14 32.5c.2-9 4.5-16 11-21l1.8 3.2c5.2 2.2 7 9 6.4 17.8z"/><circle class="e" cx="25" cy="17.5" r="1.5"/><path class="d" d="M17 28c3.5-1 5.5-3.5 6.5-7"/></symbol>
+<symbol id="B" viewBox="0 0 45 45"><path d="M11.5 37.5v-4h22v4z"/><path d="M16.5 33.5c-.5-6 1.5-10 6-14.5 4.5 4.5 6.5 8.5 6 14.5z"/><circle cx="22.5" cy="12.5" r="3.6"/><path class="d" d="M19.5 25h6M22.5 22v6"/></symbol>
+<symbol id="Q" viewBox="0 0 45 45"><path d="M12 37.5l-2.5-20 7.5 8 5.5-12 5.5 12 7.5-8-2.5 20z"/><rect x="11" y="37" width="23" height="3.2" rx="1.5"/><circle cx="9.5" cy="15.5" r="2.4"/><circle cx="17" cy="9.5" r="2.4"/><circle cx="22.5" cy="7.5" r="2.4"/><circle cx="28" cy="9.5" r="2.4"/><circle cx="35.5" cy="15.5" r="2.4"/></symbol>
+<symbol id="K" viewBox="0 0 45 45"><path d="M13 37.5l-2-14c-.5-4 3-7 11.5-7s12 3 11.5 7l-2 14z"/><rect x="11" y="37" width="23" height="3.2" rx="1.5"/><path d="M22.5 5v10M18 9.5h9" stroke-width="2.6"/><path class="d" d="M15 29h15"/></symbol>
+</defs></svg>
+
+<div class="app" id="app">
+  <div class="bar" id="barTop"></div>
+  <div class="stage" id="stage"><div class="bwrap"><div class="board" id="board"></div></div><div class="dlg hide" id="dlg"></div></div>
+  <div class="bar" id="barBot"></div>
+  <div class="acts">
+    <button class="ab menu" id="menuL" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button>
+    <button class="ab" id="bResign"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg>Resign</button>
+    <button class="ab" id="bDraw"><span class="half">½</span>Draw</button>
+    <button class="ab" id="bCancel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>Cancel</button>
+    <button class="ab menu" id="menuR" aria-label="Notation and chat"><svg viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></svg><span class="badge hide" id="badge">0</span></button>
+  </div>
+</div>
+<div id="layer"></div>
+
+<script>
+"use strict";
+const tg = window.Telegram && window.Telegram.WebApp;
+if (tg) { try { tg.ready(); tg.expand(); } catch (e) {} }
+const tu = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+const MY = (tu && (tu.first_name || tu.username)) || "Guest";
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const haptic = t => { try { tg && tg.HapticFeedback && tg.HapticFeedback.impactOccurred(t || "light"); } catch (e) {} };
+const AVC = ["#7b5cd6", "#d6558a", "#2a9d8f", "#c77d1a", "#4a7bd0"];
+
+/* ===== sound (synthesized) ===== */
+let AC = null, muted = false;
+addEventListener("pointerdown", () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) {} });
+function tone(f, d, type, v, at, to) { if (muted || !AC) return; const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(v || .15, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .02); }
+function noise(d, v, hp, at) { if (muted || !AC) return; const n = AC.sampleRate * d | 0, b = AC.createBuffer(1, n, AC.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n); const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = "highpass"; f.frequency.value = hp || 900; g.gain.value = v; s.connect(f); f.connect(g); g.connect(AC.destination); s.start(AC.currentTime + (at || 0)); }
+const SFX = {
+  move() { noise(.05, .3, 700); tone(210, .07, "triangle", .22, 0, 120); },
+  capture() { noise(.09, .42, 500); tone(150, .12, "triangle", .3, 0, 80); tone(260, .06, "square", .06); },
+  castle() { SFX.move(); setTimeout(SFX.move, 140); },
+  check() { SFX.move(); tone(740, .12, "sine", .14, .08); tone(990, .16, "sine", .12, .18); },
+  start() { [392, 523, 659].forEach((f, i) => tone(f, .14, "triangle", .15, i * .09)); },
+  over() { [523, 440, 349, 262].forEach((f, i) => tone(f, .24, "triangle", .17, i * .15)); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, .2, "triangle", .18, i * .12)); },
+  note() { tone(880, .07, "sine", .1); tone(1175, .1, "sine", .08, .07); },
+  err() { tone(150, .14, "square", .08); },
+  tick() { tone(1000, .03, "square", .04); }
+};
+
+/* ===== connection ===== */
+let S = null, ws = null, HELLO = {uid: 0, bot: "", app: "chess"};
+const gid = (() => { try { let g = localStorage.getItem("chess_gid"); if (!g) { g = Math.random().toString(36).slice(2, 12); localStorage.setItem("chess_gid", g); } return g; } catch (e) { return Math.random().toString(36).slice(2, 12); } })();
+let roomCode = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("room") || "";
+const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
+function connect() {
+  if (!location.host) { toast("Open this page from your server URL"); return; }
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/chess-ws");
+  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", name: MY, gid});
+  ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } onMsg(d); };
+  ws.onclose = () => setTimeout(connect, 1500);
+}
+function closeApp() { try { ws.onclose = null; ws.close(); } catch (e) {} if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200); }
+function toast(t) { document.querySelectorAll(".toast").forEach(e => e.remove()); const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), 2000); }
+
+/* ===== state ===== */
+let selSq = -1, flip = false, promo = null, ask = "", dlgHidden = false, panel = false, tab = "notation", drawer = false, unread = 0;
+let setup = {mins: 15, color: "white", rated: true};
+function onMsg(d) {
+  if (d.t === "hello") HELLO = d;
+  else if (d.t === "state") onState(d);
+  else if (d.t === "toast") toast(d.text);
+  else if (d.t === "err") { SFX.err(); toast(d.msg); selSq = -1; if (S) render(); }
+  else if (d.t === "closed") { toast("Game cancelled"); setTimeout(closeApp, 900); }
+  else if (d.t === "ev") onEv(d);
+}
+function onEv(d) {
+  if (d.k === "move") { (SFX[d.s] || SFX.move)(); haptic(d.s === "capture" ? "medium" : "light"); }
+  else if (d.k === "start") SFX.start();
+  else if (d.k === "over") { const r = S && S.result; (r && r.winner && S.me === r.winner ? SFX.win : SFX.over)(); }
+  else if (d.k === "draw_offer") { SFX.note(); toast("Draw offered"); }
+  else if (d.k === "draw_declined") toast("Draw declined");
+  else if (d.k === "chat" && d.id !== HELLO.uid) { SFX.note(); if (!(panel && tab === "chat")) { unread++; badge(); } }
+}
+function onState(d) {
+  const prev = S; S = d; S.recv = Date.now(); roomCode = d.code;
+  if (!prev || prev.phase !== d.phase) { dlgHidden = false; ask = ""; promo = null; }
+  if (!prev || prev.plies !== d.plies) { selSq = -1; promo = null; }
+  render();
+  if (panel) drawPanel();
+}
+function badge() { const b = $("#badge"); b.textContent = unread; b.classList.toggle("hide", !unread); }
+
+/* ===== render ===== */
+const seatOf = c => c === "w" ? S.white : S.black;
+const orientWhite = () => (S.me === "b") === flip;       // true => white at the bottom
+const ini = n => (n || "?").trim()[0].toUpperCase();
+function avatar(p, i) { if (!p) return '<div class="av"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4.5"/><path d="M3 22c0-5 4-8 9-8s9 3 9 8z"/></svg></div>'; return '<div class="av" style="background-color:' + AVC[i] + (p.ph ? ";background-image:url('" + esc(p.ph) + "')" : "") + '">' + (p.ph ? "" : ini(p.name)) + '</div>'; }
+function barHTML(c) {
+  const p = seatOf(c), act = S.phase === "play" && S.turn === c;
+  return '<div class="' + (act ? "act " : "") + 'x" style="display:contents">' + avatar(p, c === "w" ? 0 : 1) + '<div class="who"><div class="nm">' + (p ? esc(p.name) : "") + '</div><div class="sub">' + (p ? '<span class="rt">' + p.rating + '</span><span>' + (S.phase === "over" ? "" : p.on ? "Playing" : "Offline") + '</span>' : "") + '</div></div>' + (p || S.phase === "play" ? '<div class="ck" id="ck' + c + '">--:--</div>' : "") + '</div>';
+}
+function fmt(ms) { const s = Math.ceil(ms / 1000); if (ms < 10000 && ms > 0) return "0:" + String(Math.floor(ms / 1000)).padStart(2, "0") + "." + Math.floor(ms % 1000 / 100); const m = Math.floor(s / 60); return m + ":" + String(s % 60).padStart(2, "0"); }
+function tickClocks() {
+  if (!S) return;
+  ["w", "b"].forEach(c => {
+    const el = $("#ck" + c); if (!el) return;
+    let ms = S.clock[c]; if (S.clock.run === c) ms -= Date.now() - S.recv; ms = Math.max(0, ms);
+    if (S.phase === "wait" || S.phase === "setup") ms = S.contract.mins * 60000;
+    el.textContent = fmt(ms); el.classList.toggle("low", S.phase === "play" && ms < 20000);
+  });
+}
+setInterval(tickClocks, 150);
+function symbolFor(p) { return '<svg class="pc ' + (p === p.toUpperCase() ? "w" : "b") + '" viewBox="0 0 45 45"><use href="#' + p.toUpperCase() + '"/></svg>'; }
+function render() {
+  const wb = orientWhite(), top = wb ? "b" : "w", bot = wb ? "w" : "b";
+  $("#barTop").className = "bar" + (S.phase === "play" && S.turn === top ? " act" : ""); $("#barTop").innerHTML = barHTML(top);
+  $("#barBot").className = "bar" + (S.phase === "play" && S.turn === bot ? " act" : ""); $("#barBot").innerHTML = barHTML(bot);
+  const legalTo = (selSq >= 0 && S.legal[selSq]) ? S.legal[selSq] : [];
+  let h = "";
+  for (let row = 0; row < 8; row++) for (let col = 0; col < 8; col++) {
+    const rank = wb ? 7 - row : row, file = wb ? col : 7 - col, s = rank * 8 + file, p = S.board[s];
+    const light = (rank + file) % 2 === 1;
+    let cls = "sq " + (light ? "l" : "d") + (S.last && (S.last[0] === s || S.last[1] === s) ? " last" : "") + (selSq === s ? " sel" : "") + (S.check === s ? " chk" : "");
+    h += '<div class="' + cls + '" data-s="' + s + '">' + (col === 0 ? '<span class="co r">' + (rank + 1) + '</span>' : "") + (row === 7 ? '<span class="co f">' + "abcdefgh"[file] + '</span>' : "") + (legalTo.includes(s) ? (p === "." ? '<span class="dot"></span>' : '<span class="ring"></span>') : "") + (p !== "." ? symbolFor(p) : "") + '</div>';
+  }
+  $("#board").innerHTML = h;
+  const seated = S.me === "w" || S.me === "b", playing = S.phase === "play";
+  $("#bResign").disabled = !(seated && playing);
+  $("#bDraw").disabled = !(seated && playing && S.plies >= 2 && !S.draw);
+  $("#bCancel").disabled = !((S.host && (S.phase === "setup" || S.phase === "wait")) || (seated && playing && S.plies < 2));
+  renderDialog(); tickClocks();
+}
+function colorWord(c) { return c === "white" ? "Whites" : c === "black" ? "Blacks" : "Random"; }
+function reasonText(r) { return ({checkmate: "checkmate", resign: "resignation", timeout: "timeout", stalemate: "stalemate", insufficient: "insufficient material", repetition: "threefold repetition", fifty: "the 50-move rule", agreement: "agreement", timeout_insufficient: "timeout vs insufficient material"})[r] || r; }
+function renderDialog() {
+  const d = $("#dlg"); let h = "";
+  const ct = S.contract, list = (col) => '<ul><li>Time control: <b>' + ct.mins + ' min.</b></li><li>' + col + '</li><li>Rating: <b>' + (ct.rated ? "Yes" : "No") + '</b></li></ul>';
+  if (ask === "resign") h = '<div class="dbox"><div class="dtxt">Do you really want to resign?</div><div class="dbtns"><button id="yes">Yes</button><button id="no">No</button></div></div>';
+  else if (promo) h = '<div class="dbox"><div class="dtxt" style="font-size:21px;padding-bottom:6px">Promote to:</div><div class="promo">' + ["q", "r", "b", "n"].map(x => '<button data-p="' + x + '">' + '<svg class="pc ' + S.me + '" viewBox="0 0 45 45" style="stroke-width:1.7"><use href="#' + x.toUpperCase() + '"/></svg></button>').join("") + '</div></div>';
+  else if (S.phase === "setup") {
+    if (S.host) h = '<div class="dbox"><div class="dtxt" style="padding-bottom:10px">Please, set up game settings and choose a color to play with.</div><div class="slider"><div class="lab" id="minlab">' + setup.mins + ' Minutes</div><input type="range" id="mins" min="1" max="30" value="' + setup.mins + '"></div><div class="tog"><button id="rated" class="' + (setup.rated ? "on" : "") + '" aria-label="Rated"><i></i></button>Rating</div><div class="dbtns"><button data-c="white">Whites</button><button data-c="random">Random</button><button data-c="black">Blacks</button></div></div>';
+    else h = '<div class="dbox"><div class="dtxt">The host is setting up the game…<small>You can watch and chat meanwhile.</small></div></div>';
+  } else if (S.phase === "wait") {
+    if (S.host) h = '<div class="dbox"><div class="dtxt">Game contract settings:' + list("Your color: <b>" + colorWord(ct.color) + "</b>") + '<small>Waiting for your opponent to join the game…</small></div><div class="dbtns"><button id="share">Invite</button></div></div>';
+    else if (!dlgHidden) { const mine = S.hostColor === "w" ? "Blacks" : "Whites"; h = '<div class="dbox"><div class="dtxt">Your opponent has set these contract settings:' + list("Color: <b>" + colorWord(ct.color === "random" ? "random" : ct.color) + "</b>") + '</div><div class="dbtns"><button id="sit">Play with ' + (ct.color === "random" ? "random color" : mine) + '</button></div><div class="dbtns" style="background:rgba(80,80,80,.55)"><button id="watch" style="font-size:19px;padding:14px">Just watch</button></div></div>'; }
+  } else if (S.phase === "play" && S.draw && S.me !== "s" && S.draw !== S.me) h = '<div class="dbox"><div class="dtxt">Your opponent offers a draw.</div><div class="dbtns"><button id="dy">Accept</button><button id="dn">Decline</button></div></div>';
+  else if (S.phase === "over" && !dlgHidden && S.result) {
+    const r = S.result, seated = S.me === "w" || S.me === "b";
+    let t = r.reason === "aborted" ? "Game aborted." : r.winner ? (r.winner === "w" ? "White" : "Black") + " won by " + reasonText(r.reason) + "." : "Draw by " + reasonText(r.reason) + ".";
+    if (r.winner && S.me === r.winner) t = "You won by " + reasonText(r.reason) + "!";
+    else if (r.winner && seated) t = "You lost by " + reasonText(r.reason) + ".";
+    let rt = ""; if (r.rated && seated) { const dl = r.delta[S.me]; rt = '<small>Rating: ' + seatOf(S.me).rating + ' (' + (dl >= 0 ? "+" : "−") + Math.abs(dl) + ')</small>'; }
+    h = '<div class="dbox"><div class="dtxt">' + t + rt + '</div><div class="dbtns">' + (seated && r.reason !== "aborted" ? '<button id="rm"' + (S.rematch.includes(S.me) ? " disabled" : "") + '>' + (S.rematch.includes(S.me) ? "Waiting…" : "Rematch") + '</button>' : "") + '<button id="close">Close</button></div></div>';
+  }
+  d.innerHTML = h; d.classList.toggle("hide", !h);
+  const q = s => d.querySelector(s);
+  if (q("#mins")) q("#mins").oninput = e => { setup.mins = +e.target.value; q("#minlab").textContent = setup.mins + " Minutes"; };
+  if (q("#rated")) q("#rated").onclick = e => { setup.rated = !setup.rated; e.currentTarget.classList.toggle("on", setup.rated); };
+  d.querySelectorAll("[data-c]").forEach(b => b.onclick = () => send({t: "setup", mins: setup.mins, color: b.dataset.c, rated: setup.rated}));
+  if (q("#sit")) q("#sit").onclick = () => send({t: "sit"});
+  if (q("#watch")) q("#watch").onclick = () => { dlgHidden = true; renderDialog(); };
+  if (q("#share")) q("#share").onclick = share;
+  if (q("#yes")) { q("#yes").onclick = () => { ask = ""; send({t: "resign"}); renderDialog(); }; q("#no").onclick = () => { ask = ""; renderDialog(); }; }
+  if (q("#dy")) { q("#dy").onclick = () => send({t: "draw_yes"}); q("#dn").onclick = () => send({t: "draw_no"}); }
+  if (q("#rm")) q("#rm").onclick = () => send({t: "rematch"});
+  if (q("#close")) q("#close").onclick = () => { dlgHidden = true; renderDialog(); };
+  d.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { const m = promo; promo = null; send({t: "move", from: m.f, to: m.t, promo: b.dataset.p}); renderDialog(); });
+}
+
+/* ===== board input ===== */
+$("#board").onclick = e => {
+  const el = e.target.closest(".sq"); if (!el || !S) return; const s = +el.dataset.s;
+  if (S.phase !== "play" || (S.me !== "w" && S.me !== "b") || S.turn !== S.me) { selSq = -1; render(); return; }
+  if (selSq >= 0 && (S.legal[selSq] || []).includes(s)) {
+    const p = S.board[selSq], last = Math.floor(s / 8);
+    if (p.toUpperCase() === "P" && (last === 0 || last === 7)) { promo = {f: selSq, t: s}; selSq = -1; render(); return; }
+    send({t: "move", from: selSq, to: s}); selSq = -1; return;
+  }
+  const p = S.board[s];
+  if (p !== "." && (p === p.toUpperCase()) === (S.me === "w") && S.legal[s]) { selSq = selSq === s ? -1 : s; SFX.tick(); } else selSq = -1;
+  render();
+};
+$("#bResign").onclick = () => { ask = "resign"; renderDialog(); };
+$("#bDraw").onclick = () => { send({t: "draw"}); toast("Draw offer sent"); };
+$("#bCancel").onclick = () => send({t: "cancel"});
+
+/* ===== drawer + panel ===== */
+function share() {
+  if (!S) return; const text = "Join my chess game! Room " + S.code;
+  if (tg && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
+  else if (navigator.share) navigator.share({title: "Chess", text, url: S.link}).catch(() => {});
+  else { try { navigator.clipboard.writeText(S.link); } catch (e) {} toast("Invite link copied"); }
+}
+const IC = {home: '<path d="M3 11l9-8 9 8v9H3z"/>', share: '<path d="M4 12v8h16v-8M12 3v12M8 7l4-4 4 4"/>', flip: '<path d="M7 4v14M3 14l4 4 4-4M17 20V6M13 10l4-4 4 4"/>', eye: '<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>', snd: '<path d="M4 9v6h4l5 4V5L8 9zM16 8a5 5 0 0 1 0 8"/>', out: '<path d="M9 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h4M16 8l4 4-4 4M20 12H9"/>'};
+const di = (id, ic, t) => '<button class="di" id="' + id + '"><svg viewBox="0 0 24 24">' + IC[ic] + '</svg>' + t + '</button>';
+$("#menuL").onclick = () => {
+  if (!S) return; const me = seatOf(S.me);
+  $("#layer").innerHTML = '<div class="scrim" id="sc"></div><div class="drawer"><div class="dh">' + avatar(me || {name: MY}, S.me === "b" ? 1 : 0) + '<b>' + esc(me ? me.name : MY) + (S.me === "s" ? " (watching)" : "") + '</b></div>' + di("dCur", "home", "Current Game") + di("dShare", "share", "Invite & Share") + di("dFlip", "flip", "Flip board") + di("dSpec", "eye", "Spectators (" + S.nspecs + ")") + di("dSnd", "snd", "Sound: " + (muted ? "off" : "on")) + di("dOut", "out", "Leave") + '<div style="margin-top:auto;padding:16px;color:#999;text-align:center">Room ' + S.code + '</div></div>';
+  const off = () => { $("#layer").innerHTML = ""; };
+  $("#sc").onclick = off; $("#dCur").onclick = off; $("#dShare").onclick = () => { off(); share(); };
+  $("#dFlip").onclick = () => { flip = !flip; off(); render(); };
+  $("#dSpec").onclick = () => { off(); openPanel("watch"); };
+  $("#dSnd").onclick = () => { muted = !muted; off(); toast("Sound " + (muted ? "off" : "on")); };
+  $("#dOut").onclick = closeApp;
+};
+$("#menuR").onclick = () => openPanel(tab);
+function openPanel(t) {
+  if (!S) return; panel = true; tab = t; if (t === "chat") { unread = 0; badge(); }
+  $("#layer").innerHTML = '<div class="scrim" id="sc"></div><div class="panel" id="pn"><div class="tabs"><button data-t="notation">Notation</button><button data-t="chat">Chat</button><button data-t="watch">Watching</button></div><div class="pbody" id="pb"></div><div class="cin hide" id="ci"><input id="ct" placeholder="Say something…" maxlength="140"><button id="cs">Send</button></div></div>';
+  $("#sc").onclick = closePanel;
+  document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => { tab = b.dataset.t; if (tab === "chat") { unread = 0; badge(); } drawPanel(); });
+  const go = () => { const v = $("#ct").value.trim(); if (!v) return; $("#ct").value = ""; send({t: "chat", text: v}); };
+  $("#cs").onclick = go; $("#ct").onkeydown = e => { if (e.key === "Enter") go(); };
+  drawPanel();
+}
+function closePanel() { panel = false; $("#layer").innerHTML = ""; }
+function drawPanel() {
+  if (!panel || !$("#pb")) return;
+  document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  $("#ci").classList.toggle("hide", tab !== "chat"); const pb = $("#pb");
+  if (tab === "notation") {
+    let h = ""; for (let i = 0; i < S.moves.length; i += 2) h += "<tr><td>" + (i / 2 + 1) + ".</td><td>" + esc(S.moves[i]) + "</td><td>" + esc(S.moves[i + 1] || "") + "</td></tr>";
+    pb.innerHTML = h ? '<table class="nt">' + h + "</table>" : '<div class="empty">No moves yet</div>'; pb.scrollTop = 1e6;
+  } else if (tab === "chat") {
+    pb.innerHTML = S.chat.length ? S.chat.map(m => '<div class="msg ' + (m.id === HELLO.uid ? "me" : "") + '"><em>' + esc(m.n) + (m.r === "w" ? " · White" : m.r === "b" ? " · Black" : "") + '</em>' + esc(m.t) + '</div>').join("") : '<div class="empty">Players and spectators can chat here</div>'; pb.scrollTop = 1e6;
+  } else {
+    const ps = ["w", "b"].map(c => seatOf(c)).filter(Boolean);
+    pb.innerHTML = '<div class="empty" style="padding:6px 0 10px">' + S.nspecs + ' watching</div>' + ps.map(p => '<div class="pcard">' + avatar(p, 0) + '<b>' + esc(p.name) + '</b><span class="rt" style="margin-left:auto">' + p.rating + '</span></div>').join("") + S.specs.map(x => '<div class="pcard">' + avatar({name: x.n}, 3) + '<span>' + esc(x.n) + '</span><span style="margin-left:auto;color:#999">watching</span></div>').join("");
+  }
+}
+connect();
+</script>
+</body>
+</html>
