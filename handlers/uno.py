@@ -22,7 +22,7 @@ from pyrogram.enums import ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 import config
-from core import uno_engine
+from core import uno_engine, webhub
 from core.bot import app
 from core.database import add_coins, add_xp, ensure_user
 from core.leaderboard import record_result
@@ -192,11 +192,9 @@ async def uno_test(_, message: Message):
 
 
 # --------------------------------------------------------------------------------
-#  Web server (Railway): / and /uno -> the game, /ws -> realtime rooms.
-#  Starts by itself when this module loads, no change needed in main.py.
+#  Web routes (served by core/webhub.py): / and /uno -> the game, /ws -> realtime rooms.
 # --------------------------------------------------------------------------------
 WEB_FILE = Path(__file__).resolve().parent.parent / "webapp" / "uno-game.html"
-_web_started = False
 
 
 async def _web_game(_request):
@@ -205,28 +203,9 @@ async def _web_game(_request):
     return web.FileResponse(WEB_FILE, headers={"Cache-Control": "no-cache"})
 
 
-async def start_uno_web():
-    global _web_started
-    if _web_started:
-        return
-    _web_started = True
-    port = int(os.getenv("PORT", "8080"))
-    try:
-        site_app = web.Application()
-        site_app.router.add_get("/", _web_game)
-        site_app.router.add_get("/uno", _web_game)
-        site_app.router.add_get("/uno-game.html", _web_game)
-        site_app.router.add_get("/ws", uno_engine.ws_handler)
-        runner = web.AppRunner(site_app)
-        await runner.setup()
-        await web.TCPSite(runner, "0.0.0.0", port).start()
-        asyncio.ensure_future(uno_engine.cleanup_loop())
-        print(f"[UNO] web app + realtime server on port {port}", flush=True)
-    except Exception as e:
-        logger.warning("[UNO web] could not start: %s: %s", type(e).__name__, e)
-
-
-try:  # load_handlers() runs inside the bot's event loop, so this starts the server
-    asyncio.get_running_loop().create_task(start_uno_web())
-except RuntimeError:
-    pass
+webhub.get("/", _web_game)
+webhub.get("/uno", _web_game)
+webhub.get("/uno-game.html", _web_game)
+webhub.get("/ws", uno_engine.ws_handler)
+webhub.on_start(uno_engine.cleanup_loop)
+webhub.start_soon()
