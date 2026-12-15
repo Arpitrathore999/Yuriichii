@@ -73,7 +73,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     # hackGame
     "hack", "register", "end", "guess",
     # TTT
-    "ttt", "leaderboard",
+    "ttt", "leaderboard", "carrom", "play",
     # Quote
     "q", "qhelp", "quotehelp", "addsticker",
     # ID
