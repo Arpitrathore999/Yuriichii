@@ -898,8 +898,8 @@ async def _finish_game(game: CardGame):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /leaders — 🃏 Card · 🛸 Hack · 🎴 Uno · ♟ Chess
-#  Uno / Chess read core.leaderboard (collections lb_uno, lb_chess).
+#  /leaders — 🃏 Card · 🛸 Hack · 🎴 Uno · ♟ Chess · 🎯 Carrom
+#  Uno / Chess / Carrom read core.leaderboard (collections lb_uno, lb_chess, lb_carrom).
 #  Chess needs no change here: just call record_result("chess", ...) from the
 #  chess module and the ♟ tab fills up by itself.
 # ══════════════════════════════════════════════════════════════════════════════
@@ -908,12 +908,14 @@ _LB_TABS = [
     ("hack",  "🛸 ʜᴀᴄᴋ"),
     ("uno",   "🎴 ᴜɴᴏ"),
     ("chess", "♟ ᴄʜᴇꜱꜱ"),
+    ("carrom", "🎯 ᴄᴀʀʀᴏᴍ"),
 ]
 _LB_TITLES = {
     "card":  "🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "hack":  "🛸 <b>ʜᴀᴄᴋ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "uno":   "🎴 <b>ᴜɴᴏ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "chess": "♟ <b>ᴄʜᴇꜱꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+    "carrom": "🎯 <b>ᴄᴀʀʀᴏᴍ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
 }
 _MEDALS = {1: "🥇", 2: "🥈", 3: "🥉"}
 
@@ -960,6 +962,10 @@ def _lb_line(tab: str, rank: str, row: dict) -> str:
         draws = int(row.get("draws", 0))
         return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
                 f"<code>{draws}</code> ᴅʀᴀᴡꜱ • <code>{played}</code> ɢᴀᴍᴇꜱ")
+    if tab == "carrom":
+        lost = int(row.get("lost", 0))
+        return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
+                f"<code>{lost}</code> ʟᴏꜱꜱᴇꜱ • 🔥 <code>{streak}</code>")
     # uno
     return (f"{rank} <b>{name}</b> — <code>{won}</code> ᴡɪɴꜱ • "
             f"<code>{played}</code> ɢᴀᴍᴇꜱ • 🔥 <code>{streak}</code>")
