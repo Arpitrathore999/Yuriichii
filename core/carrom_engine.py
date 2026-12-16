@@ -209,7 +209,11 @@ def plan_shot(coins, q, team, sd):
         lx, ly = g2l(sd, px - C, py - C)
         pk.append((lx + C, ly + C))
     pending_mine = bool(q and q[0] == "pending" and q[1] == team)
+    queen_free = q is None and any(c[1] == 2 for c in L)
+    mine_n = sum(1 for c in L if c[1] == team)
     targets = [c for c in L if c[1] == team or (c[1] == 2 and q is None and not pending_mine)]
+    if queen_free and mine_n <= 1:      # never take the last own coin before the queen is covered
+        targets = [c for c in L if c[1] == 2]
     cands = []
     for k in range(15):
         pos = k / 14.0
@@ -234,7 +238,7 @@ def plan_shot(coins, q, team, sd):
                     continue
                 if _blocked(sx, sy, tx, ty, RS + RC - 1, others) or _blocked(x, y, px, py, 2 * RC - 1, others):
                     continue
-                score = cos * 100 - dst * 0.04 - dcp * 0.06 + (4 if kd == 2 else 0)
+                score = cos * 100 - dst * 0.04 - dcp * 0.06 + (18 if kd == 2 else 0)
                 vimp = (K_FRIC * dcp + 120.0) / (1.3 * cos)
                 pw = min(1.0, (vimp + K_FRIC * dst) / VMAX)
                 cands.append((score, pos, math.atan2(vy, vx), pw))
@@ -348,6 +352,9 @@ class Room:
         s.host_seen = False
 
     # ---------- helpers ----------
+    def left(s):
+        return [9 - len(s.down[0]), 9 - len(s.down[1])]
+
     def sides(s):
         return SIDES[s.mode]
 
@@ -387,10 +394,10 @@ class Room:
             "t": "state", "code": s.code, "link": invite_link(s.code), "phase": s.phase, "me": me,
             "host": uid == s.host_uid, "mode": s.mode, "diff": s.diff, "players": pl,
             "coins": [[c[0], c[1], c[2], c[3]] for c in s.coins if c[4]] if s.phase != "lobby" else [],
-            "turn": s.turn, "scores": s.scores, "round": s.round, "down": [len(d) for d in s.down],
+            "turn": s.turn, "left": s.left(), "hostId": s.host_uid,
             "q": s.q, "busy": s.busy, "tl": tl, "tsecs": TURN_SECS, "result": s.result, "rmsg": s.rmsg,
             "specs": [{"n": v["name"]} for v in list(s.specs.values())[:40]], "nspecs": len(s.specs),
-            "chat": s.chat[-60:], "win": WIN_SCORE,
+            "chat": s.chat[-60:],
         }
 
     def sync(s):
@@ -482,7 +489,7 @@ class Room:
             if x is None:
                 s.seats[i] = Seat(None, names.pop() if names else "Bot%d" % i, bot=True, diff=s.diff,
                                   verified=False)
-        s.phase, s.scores, s.round, s.result, s.rmsg = "play", [0, 0], 1, None, None
+        s.phase, s.result, s.rmsg = "play", None, None
         s.new_round(0)
         s.emit({"t": "ev", "k": "start"})
         s.begin_turn()
@@ -628,34 +635,14 @@ class Room:
                     s.q = None
             cont = cont or bool(own)
         s.emit({"t": "ev", "k": "foul" if sin else ("pocket" if pk else "miss"), "by": idx})
-        # round end?
+        # single round: the first team to clear all 9 coins wins (queen must be covered)
         for tm in (t, 1 - t):
             if len(s.down[tm]) >= 9:
-                if s.q and s.q[0] == "covered":
-                    win = tm
-                    pts = 9 - len(s.down[1 - tm]) + (3 if s.q[1] == tm else 0)
-                else:
-                    win = 1 - tm
-                    pts = 3 + 9 - len(s.down[win])
-                return await s.end_round(win, pts, "queen" if not (s.q and s.q[0] == "covered") else "clear")
+                covered = bool(s.q and s.q[0] == "covered")
+                return s.finish(tm if covered else 1 - tm, "clear" if covered else "queen")
         if not cont:
             s.turn = (idx + 1) % len(s.seats)
         s.busy = False
-        s.begin_turn()
-
-    async def end_round(s, win, pts, why):
-        s.scores[win] += pts
-        s.rmsg = {"win": win, "pts": pts, "why": why, "round": s.round}
-        s.emit({"t": "ev", "k": "round"})
-        if s.scores[win] >= WIN_SCORE:
-            return s.finish(win, "score")
-        s.sync()
-        await asyncio.sleep(3.0)
-        if s.code not in ROOMS or s.phase != "play":
-            return
-        s.round += 1
-        s.rmsg = None
-        s.new_round(s.round - 1)
         s.begin_turn()
 
     def finish(s, win, reason):
@@ -663,7 +650,7 @@ class Room:
             return
         s.phase, s.busy, s.rmsg = "over", False, None
         s.gen += 1
-        s.result = {"winner": win, "scores": list(s.scores), "reason": reason}
+        s.result = {"winner": win, "left": s.left(), "reason": reason}
         s.emit({"t": "ev", "k": "over"})
         s.sync()
         cb = CFG.get("on_finish")
@@ -671,7 +658,7 @@ class Room:
             def info(x):
                 return {"uid": x.uid, "name": x.name, "verified": x.verified, "bot": x.bot}
             summary = {"chat_id": s.chat_id, "code": s.code, "mode": s.mode, "winner": win,
-                       "scores": list(s.scores), "reason": reason, "rounds": s.round,
+                       "left": s.left(), "reason": reason,
                        "teams": [[info(x) for i, x in enumerate(s.seats) if x and i % 2 == k] for k in (0, 1)]}
             asyncio.ensure_future(_run(cb, summary))
 
