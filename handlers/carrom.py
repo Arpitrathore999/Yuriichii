@@ -54,24 +54,26 @@ async def _record_leaderboard(s: dict):
         return
     for k, members in enumerate(real):
         res = "win" if s["winner"] == k else "loss"
+        pts = int(s["left"][1 - k]) if s["winner"] == k else 0   # winner earns the coins the other team had left
         for p in members:
             try:
-                await record_result("carrom", int(p["uid"]), p["name"], res, points=int(s["scores"][k]))
+                await record_result("carrom", int(p["uid"]), p["name"], res, points=pts)
             except Exception as e:
                 logger.warning("[CARROM leaderboard] %s: %s", type(e).__name__, e)
 
 
 async def on_finish(s: dict):
     await _record_leaderboard(s)
-    win, sc = s["winner"], s["scores"]
+    win, left = s["winner"], s["left"]
     lines = []
     for k in (0, 1):
         names = ", ".join(_who(p) for p in s["teams"][k]) or "-"
-        lines.append(f"{TEAM_NAMES[k]}: {names} — <b>{sc[k]}</b>")
-    how = "forfeit" if s["reason"] == "forfeit" else f"{s['rounds']} round(s)"
+        lines.append(f"{TEAM_NAMES[k]}: {names} — <b>{left[k]}</b> coins left")
+    how = {"forfeit": "forfeit", "queen": "the other team cleared before covering the queen"}.get(
+        s["reason"], "clearing all coins first")
     text = (
         "<b>🎯 Carrom — Match Over!</b>\n\n" + "\n".join(lines) + "\n\n"
-        f"🏆 <b>{TEAM_NAMES[win]}</b> won ({how}).\n"
+        f"🏆 <b>{TEAM_NAMES[win]}</b> won by {how}.\n"
         f"🎮 {s['mode'].replace('v', ' vs ')}\n\nSend /carrom to play again."
     )
     targets = [s["chat_id"]] if s.get("chat_id") else [
@@ -94,7 +96,7 @@ def build_invite_text(host: str, code: str) -> str:
         f"👑 Host: <b>{escape(host)}</b>\n"
         f"🎟 Table: <code>{code}</code>\n\n"
         "👀 Everyone else can <b>watch live and chat</b> at the same table.\n"
-        "🏆 First team to 25 points wins. Tap below to join!"
+        "🏆 Clear your coins first to win. Tap below to join!"
     )
 
 
