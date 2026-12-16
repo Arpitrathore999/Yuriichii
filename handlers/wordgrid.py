@@ -1,430 +1,686 @@
-# Elara © 2026 — WordGrid engine
+# --------------------------------------------------------------------------------
+#  Elara © 2026
+#  handlers/wordgrid.py — 🔠 WordGrid Telegram handlers
+#  (game logic / board / renderer live in core/wordgrid_engine.py)
+# --------------------------------------------------------------------------------
+
 from __future__ import annotations
 
+import asyncio
 import io
-import os
-import random
-from pathlib import Path
-from datetime import datetime, timezone
-from typing import Optional
+from datetime import datetime, timedelta, timezone
 
-from PIL import Image, ImageDraw, ImageFont
-from database.mongo import db, users
+from pyrogram import filters
+from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
+from pyrogram.types import (
+    CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup,
+    InputMediaPhoto, Message,
+)
 
-ELARA_BOT_ID = 8899359004
-HINT_COST = 500
-POINTS_NORMAL = {"first": 3, "middle": 2, "last": 4}
-POINTS_HARD = {"first": 4, "middle": 3, "last": 6}
+from core.bot import app
+from core.database import add_coins, get_user, remove_coins
+from core.wordgrid_engine import (
+    ELARA_BOT_ID, HINT_COST, ACTIVE_GAMES, WordGridGame,
+    _render_grid_image, build_board, check_guess, create_game,
+    delete_saved_game, get_game, load_games, recent_words,
+    remember_words, remove_game, save_game, words_per_board,
+)
+from database.mongo import db
 
-NORMAL_WORDS_POOL = """
-CAT DOG SUN RUN FLY BOX CAR BUS TIN WIN BAT CUP PEN MAP JAR
-BIRD FISH TREE MOON STAR FIRE WIND RAIN SNOW GOLD TIME BOOK DOOR GAME JUMP LOVE PLAY WALK
-APPLE TIGER MONEY HOUSE WATER HAPPY WORLD MUSIC DREAM LIGHT STONE RIVER CLOUD TRAIN PLANT CHAIR TABLE
-DRAGON THINGS SUMMER WINTER FLOWER ROCKET PLANET GALAXY SCHOOL FRIEND FAMILY MONKEY GUITAR CASTLE FOREST
-PLAYING TEACHER CALLING PRIVATE FITNESS MACHINE PICTURE JOURNEY BALLOON CHICKEN DIAMOND FREEDOM HISTORY KITCHEN
-ELEPHANT MOUNTAIN SANDWICH TREASURE UMBRELLA BIRTHDAY COMPUTER VACATION SURPRISE TOGETHER TOMORROW QUESTION
-""".split()
+PREFIXES = ["/", "!", "."]
+TAX_PERCENT = 10
+MIN_WAGER = 10
+LOBBY_SECONDS = 60
+IDLE_HINT_SECONDS = 5 * 60
+IDLE_END_SECONDS = 10 * 60
+REFRESH_COOLDOWN = 3
 
-HARD_WORDS_POOL = """
-STUN THUS FROM GRIP HACK MYTH RIFT VEIL ZONE ECHO
-ABYSS QUIRK HYPER TOXIC VIVID OZONE KARMA LYRIC NYMPH PRISM QUERY RHYME SUEDE TWIXT
-CRYSTAL PHANTOM PUZZLE MYSTIC SHADOW SPIRIT ZOMBIE VAMPIRE WIZARD KNIGHT CIPHER GALAXY NEBULA OXYGEN ZIGZAG
-HARDCORE ABYSSAL QUIXOTIC ECLIPSE ELIXIR FOSSIL GLACIER HYBRID JIGSAW KINETIC OBELISK QUANTUM RHOMBUS SPHINX
-ASTRONAUT METEORITE PARALLAX SYMBIOSIS TELESCOPE VORTEXES WEREWOLF CHRONICLE DYNAMICS EUPHORIA FRACTURE GRAVITY HOLOGRAM
-ADVENTURE BEAUTIFUL CROCODILE CHOCOLATE BUTTERFLY DANGEROUS EVANESCENT FASCINATING HYPOTHESIS ILLUMINATE JUGGERNAUT LABORATORY
-""".split()
+_locks: dict[int, asyncio.Lock] = {}
+_lobby_tasks: dict[int, asyncio.Task] = {}
+_last_refresh: dict[int, float] = {}
+_bg_started = False
 
-# ── Word pools (data/wordgrid_normal.txt, data/wordgrid_hard.txt) ───────────────
-_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
-_POOL_CACHE: dict = {}
 
-# words per board: 14 normal / 15 hard, with a spread of lengths
-NORMAL_PLAN = {3: 1, 4: 3, 5: 4, 6: 3, 7: 2, 8: 1}          # = 14
-HARD_PLAN   = {5: 1, 6: 3, 7: 4, 8: 4, 9: 2, 10: 1}         # = 15
-GRID_NORMAL, GRID_HARD = 10, 12
-RECENT_LIMIT = 350            # last N used words are not picked again
+def _lock(chat_id: int) -> asyncio.Lock:
+    lk = _locks.get(int(chat_id))
+    if lk is None:
+        lk = _locks[int(chat_id)] = asyncio.Lock()
+    return lk
 
-# direction weights: straight left→right / top→bottom are rare, the rest are
-# reversed, upward and diagonal ("tedha-medha") so words are hard to spot.
-DIR_WEIGHTS = {(0, 1): 1, (1, 0): 1, (0, -1): 3, (-1, 0): 3,
-               (1, 1): 4, (1, -1): 4, (-1, -1): 4, (-1, 1): 4}
-DIRECTIONS = list(DIR_WEIGHTS)
 
-def _now():
-    return datetime.now(timezone.utc)
+# ══════════════════════════════════════════════════════════════════════════════
+#  HELPERS
+# ══════════════════════════════════════════════════════════════════════════════
+def _esc(v) -> str:
+    return str(v or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
-def words_per_board(hard: bool) -> int:
-    return sum((HARD_PLAN if hard else NORMAL_PLAN).values())
 
-def _load_pool(hard: bool) -> list[str]:
-    cached = _POOL_CACHE.get(hard)
-    if cached is not None:
-        return cached
-    lo, hi = (5, 10) if hard else (3, 8)
-    path = _DATA_DIR / ("wordgrid_hard.txt" if hard else "wordgrid_normal.txt")
-    words: list[str] = []
+def _name(user) -> str:
+    return (getattr(user, "first_name", None) or getattr(user, "username", None)
+            or str(getattr(user, "id", "User")))
+
+
+def _mention(uid: int, name: str) -> str:
+    return f'<a href="tg://user?id={int(uid)}">{_esc(name)}</a>'
+
+
+def _is_group(message: Message) -> bool:
+    return bool(message.chat) and message.chat.type in (ChatType.GROUP, ChatType.SUPERGROUP)
+
+
+async def _reply(message: Message, text: str, **kw):
+    kw.setdefault("parse_mode", ParseMode.HTML)
     try:
-        words = [w.strip().upper() for w in path.read_text(encoding="utf-8").splitlines()]
-    except Exception as exc:
-        print(f"[WORDGRID] could not read {path.name}: {exc} — using the small built-in list", flush=True)
-    if len(words) < 100:
-        words = list(HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)
-    pool = list(dict.fromkeys(w for w in words if w.isalpha() and w.isascii() and lo <= len(w) <= hi))
-    _POOL_CACHE[hard] = pool
-    return pool
+        return await message.reply(text, **kw)
+    except Exception as e:
+        print(f"[WordGrid reply] {type(e).__name__}: {e}", flush=True)
+        return None
 
-def _clashes(word: str, chosen: list[str]) -> bool:
-    """True if one word sits inside another (or its reverse) — would make accidental duplicates."""
-    for other in chosen:
-        a, b = (word, other) if len(word) <= len(other) else (other, word)
-        if a in b or a in b[::-1]:
+
+async def _send(chat_id: int, text: str, **kw):
+    kw.setdefault("parse_mode", ParseMode.HTML)
+    try:
+        return await app.send_message(chat_id, text, **kw)
+    except Exception as e:
+        print(f"[WordGrid send] {type(e).__name__}: {e}", flush=True)
+        return None
+
+
+async def _balance(uid: int) -> int:
+    try:
+        doc = await get_user(int(uid))
+        return int((doc or {}).get("coins", 0) or 0)
+    except Exception:
+        return 0
+
+
+async def _ensure_user(user) -> None:
+    try:
+        from database.users import ensure_user
+        await ensure_user(user)
+    except Exception as e:
+        print(f"[WordGrid ensure_user] {type(e).__name__}: {e}", flush=True)
+
+
+async def _pay(uid: int, amount: int) -> bool:
+    if amount <= 0:
+        return True
+    try:
+        if await add_coins(int(uid), int(amount)):
             return True
+    except Exception as e:
+        print(f"[WordGrid pay] {type(e).__name__}: {e}", flush=True)
+    try:
+        from database.mongo import users as users_col
+        col = users_col()
+        if col is not None:
+            await col.update_one({"_id": int(uid)}, {"$inc": {"coins": int(amount)}}, upsert=True)
+            return True
+    except Exception as e:
+        print(f"[WordGrid pay fallback] {type(e).__name__}: {e}", flush=True)
     return False
 
-def _pick_words(hard: bool, exclude=None) -> list[str]:
-    """14 (normal) / 15 (hard) fresh words; anything in `exclude` (recently used) is skipped."""
-    plan = HARD_PLAN if hard else NORMAL_PLAN
-    total = sum(plan.values())
-    banned = {str(w).upper() for w in (exclude or ())}
-    pool = _load_pool(hard)
-    fresh = [w for w in pool if w not in banned]
-    if len(fresh) < total * 3:           # pool nearly exhausted → relax the memory
-        fresh = list(pool)
-    buckets: dict[int, list[str]] = {}
-    for w in fresh:
-        buckets.setdefault(len(w), []).append(w)
-    for lst in buckets.values():
-        random.shuffle(lst)
 
-    chosen: list[str] = []
-    for length, count in plan.items():
-        got = 0
-        for w in buckets.get(length, []):
-            if got >= count:
-                break
-            if not _clashes(w, chosen):
-                chosen.append(w)
-                got += 1
-    if len(chosen) < total:              # a length bucket ran dry → fill from anywhere
-        rest = [w for w in fresh if w not in chosen]
-        random.shuffle(rest)
-        for w in rest:
-            if len(chosen) >= total:
-                break
-            if not _clashes(w, chosen):
-                chosen.append(w)
-    random.shuffle(chosen)
-    return chosen
+async def _credit_elara(amount: int) -> None:
+    if amount > 0:
+        await _pay(ELARA_BOT_ID, amount)
 
-def _make_grid(words: list[str], hard: bool):
-    size = GRID_HARD if hard else GRID_NORMAL
-    rows = cols = size
-    max_straight = max(1, len(words) // 6)
-    for _attempt in range(120):
-        grid = [["" for _ in range(cols)] for _ in range(rows)]
-        placements = []
-        ok_all = True
-        for word in sorted(words, key=len, reverse=True):
-            n = len(word)
-            cands, weights = [], []
-            for (dr, dc), dir_w in DIR_WEIGHTS.items():
-                for r in range(rows):
-                    er = r + dr * (n - 1)
-                    if not 0 <= er < rows:
-                        continue
-                    for c in range(cols):
-                        ec = c + dc * (n - 1)
-                        if not 0 <= ec < cols:
-                            continue
-                        overlap, fits = 0, True
-                        for i, ch in enumerate(word):
-                            cell = grid[r + dr * i][c + dc * i]
-                            if cell == "":
-                                continue
-                            if cell == ch:
-                                overlap += 1
-                            else:
-                                fits = False
-                                break
-                        if fits and overlap < n:
-                            cands.append((r, c, dr, dc))
-                            weights.append(dir_w * (1 + 0.5 * overlap))   # crossings make it denser
-            if not cands:
-                ok_all = False
-                break
-            r, c, dr, dc = random.choices(cands, weights=weights, k=1)[0]
-            cells = [(r + dr * i, c + dc * i) for i in range(n)]
-            for (rr, cc), ch in zip(cells, word):
-                grid[rr][cc] = ch
-            placements.append({"word": word, "cells": cells, "dir": [dr, dc]})
-        if not ok_all:
-            continue
-        straight = sum(1 for p in placements if tuple(p["dir"]) in ((0, 1), (1, 0)))
-        if straight > max_straight:      # too many easy words → try again
-            continue
-        for p in placements:             # stable highlight colour per word
-            p["ci"] = words.index(p["word"]) % len(HILITE_PALETTE)
-        random.shuffle(placements)
-        for r in range(rows):
-            for c in range(cols):
-                if not grid[r][c]:
-                    grid[r][c] = random.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-        return grid, placements
-    raise RuntimeError("Could not create a complete WordGrid board")
 
-def build_board(hard: bool, exclude=None):
-    """(words, grid, placements) — retries with a fresh word set if a layout fails."""
-    for _ in range(15):
-        words = _pick_words(hard, exclude)
-        try:
-            grid, placements = _make_grid(words, hard)
-            return words, grid, placements
-        except RuntimeError:
-            continue
-    raise RuntimeError("Could not build a WordGrid board")
-
-# ── Recently used words (so new games never repeat the same words) ─────────────
-_RECENT_MEM: list[str] = []
-
-async def recent_words() -> set:
-    if db is None:
-        return set(_RECENT_MEM)
+async def _is_admin(chat_id: int, user_id: int) -> bool:
     try:
-        doc = await db["wordgrid_recent"].find_one({"_id": "global"})
-        return set((doc or {}).get("words", [])) | set(_RECENT_MEM)
+        m = await app.get_chat_member(chat_id, user_id)
+        return m.status in (ChatMemberStatus.OWNER, ChatMemberStatus.ADMINISTRATOR)
     except Exception:
-        return set(_RECENT_MEM)
+        return False
 
-async def remember_words(words) -> None:
-    words = [str(w).upper() for w in words]
-    _RECENT_MEM.extend(words)
-    del _RECENT_MEM[:-RECENT_LIMIT]
+
+async def _ensure_bg() -> None:
+    """Restore saved games + start the idle watcher (first use, needs a running loop)."""
+    global _bg_started
+    if _bg_started:
+        return
+    _bg_started = True
+    try:
+        await load_games()
+    except Exception as e:
+        print(f"[WordGrid] restore failed: {type(e).__name__}: {e}", flush=True)
+    asyncio.create_task(_idle_watcher())
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  STATS
+# ══════════════════════════════════════════════════════════════════════════════
+async def _stat_inc(uid: int, name: str, **inc) -> None:
     if db is None:
         return
     try:
-        await db["wordgrid_recent"].update_one(
-            {"_id": "global"},
-            {"$push": {"words": {"$each": words, "$slice": -RECENT_LIMIT}}},
-            upsert=True)
-    except Exception as exc:
-        print(f"[WORDGRID] could not save recent words: {exc}", flush=True)
-
-# ── Grid image renderer ───────────────────────────────────────────────────────
-# Look: white board, thin light-grey grid, Montserrat letters, soft pink
-# rounded "pill" over every solved word (same style as WordGridRobot).
-_FONT_CANDIDATES = [
-    os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-                 "assets", "fonts", "Montserrat-Regular.ttf"),
-    "/usr/share/fonts/truetype/montserrat/Montserrat-Regular.ttf",
-    "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-    "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-]
-_FONT_CACHE: dict[int, ImageFont.FreeTypeFont] = {}
-
-BG_COLOR = (255, 255, 255)
-LINE_COLOR = (205, 205, 205)
-TEXT_COLOR = (38, 38, 38)
-# one soft colour per word (stable: the word keeps its colour for the whole game)
-HILITE_PALETTE = [
-    (255, 148, 148), (255, 190, 120), (246, 224, 110), (150, 222, 140), (110, 214, 205),
-    (130, 190, 255), (190, 160, 255), (255, 150, 215), (170, 205, 120), (255, 170, 110),
-    (120, 165, 235), (225, 175, 230), (200, 230, 140), (255, 205, 160), (140, 225, 235),
-]
-HILITE_ALPHA = 160          # 0-255, pill strength
-_SS = 3                     # supersampling factor (smooth pill edges)
+        await db["wordgrid_stats"].update_one(
+            {"_id": int(uid)}, {"$inc": inc, "$set": {"name": name}}, upsert=True)
+    except Exception as e:
+        print(f"[WordGrid stats] {type(e).__name__}: {e}", flush=True)
 
 
-RENDERER_VERSION = "multicolor-v3"
+# ══════════════════════════════════════════════════════════════════════════════
+#  RENDERING
+# ══════════════════════════════════════════════════════════════════════════════
+def _caption(game: WordGridGame) -> str:
+    kind = "ʜᴀʀᴅ" if game.hard else "ɴᴏʀᴍᴀʟ"
+    head = f"🔠 <b>ᴡᴏʀᴅ ɢʀɪᴅ</b> · {kind}"
+    if game.mode == "wager":
+        head += f" · 💰 <code>{game.wager * max(1, len(game.confirmed))}</code>"
+    lines = [head, f"✅ <code>{len(game.solved_indices)}/{len(game.words)}</code>", ""]
+    for i, w in enumerate(sorted(range(len(game.words)), key=lambda k: (len(game.words[k]), game.words[k]))):
+        idx = w
+        word = game.words[idx]
+        if idx in game.solved_indices:
+            by = game.names.get(game.solved_by.get(idx, 0), "")
+            lines.append(f"<s>{_esc(word)}</s> ✔ <i>{_esc(by)}</i>")
+        else:
+            lines.append(f"<code>{_esc(word)}</code>")
+    lines.append("")
+    lines.append("<i>ꜱᴇɴᴅ ᴀ ᴡᴏʀᴅ ᴀꜱ ꜱᴏᴏɴ ᴀꜱ ʏᴏᴜ ꜱᴘᴏᴛ ɪᴛ · ᴛᴀᴘ ʀᴇꜰʀᴇꜱʜ ᴛᴏ ꜱᴇᴇ ꜰᴏᴜɴᴅ ᴡᴏʀᴅꜱ</i>")
+    return "\n".join(lines)
 
 
-def _load_font(size: int):
-    font = _FONT_CACHE.get(size)
-    if font is not None:
-        return font
-    for path in _FONT_CANDIDATES:
-        try:
-            font = ImageFont.truetype(path, size)
-            break
-        except Exception:
-            font = None
-    if font is None:
-        try:
-            font = ImageFont.load_default(size)
-        except Exception:
-            font = ImageFont.load_default()
-    _FONT_CACHE[size] = font
-    if len(_FONT_CACHE) == 1:
-        print(f"[WORDGRID] renderer={RENDERER_VERSION} font={getattr(font, 'path', 'default')}", flush=True)
-    return font
+def _kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[InlineKeyboardButton("🔄 ʀᴇꜰʀᴇꜱʜ ɢʀɪᴅ", callback_data="wg_refresh")]])
 
 
-def _render_grid_image(grid, solved_placements, hard: bool) -> bytes:
-    rows, cols = len(grid), len(grid[0])
-    cell = 48 if hard else 56
-    pad = 18
-    W, H = cols * cell + pad * 2, rows * cell + pad * 2
-    S = _SS
+async def _image(game: WordGridGame) -> bytes:
+    done = {game.words[i] for i in game.solved_indices}
+    solved = [p for p in game.placements if p["word"] in done]
+    return await asyncio.to_thread(_render_grid_image, game.grid, solved, game.hard)
 
-    # 1) white board + thin grid lines (supersampled, downscaled later)
-    img = Image.new("RGB", (W * S, H * S), BG_COLOR)
-    draw = ImageDraw.Draw(img)
-    x0, y0 = pad * S, pad * S
-    x1, y1 = (pad + cols * cell) * S, (pad + rows * cell) * S
-    lw = max(1, S)  # ~1px after downscale
-    for c in range(cols + 1):
-        x = (pad + c * cell) * S
-        draw.line([(x, y0), (x, y1)], fill=LINE_COLOR, width=lw)
-    for r in range(rows + 1):
-        y = (pad + r * cell) * S
-        draw.line([(x0, y), (x1, y)], fill=LINE_COLOR, width=lw)
 
-    # 2) rounded pills, one colour per solved word
-    radius = cell * 0.40 * S
-    for idx, placement in enumerate(solved_placements or []):
-        pts = [((pad + c * cell + cell / 2) * S, (pad + r * cell + cell / 2) * S)
-               for r, c in placement["cells"]]
-        if not pts:
-            continue
-        mask = Image.new("L", img.size, 0)
-        md = ImageDraw.Draw(mask)
-        (ax, ay), (bx, by) = pts[0], pts[-1]
-        if len(pts) > 1:
-            md.line([(ax, ay), (bx, by)], fill=HILITE_ALPHA, width=int(radius * 2))
-        for (px, py) in (pts[0], pts[-1]):
-            md.ellipse((px - radius, py - radius, px + radius, py + radius), fill=HILITE_ALPHA)
-        color = HILITE_PALETTE[int(placement.get("ci", idx)) % len(HILITE_PALETTE)]
-        img = Image.composite(Image.new("RGB", img.size, color), img, mask)
-    draw = ImageDraw.Draw(img)
+async def _send_board(chat_id: int, game: WordGridGame, reply_to: int | None = None):
+    data = await _image(game)
+    bio = io.BytesIO(data)
+    bio.name = "wordgrid.png"
+    msg = await app.send_photo(chat_id, bio, caption=_caption(game), parse_mode=ParseMode.HTML,
+                               reply_markup=_kb(), reply_to_message_id=reply_to)
+    game.message_id = msg.id
+    return msg
 
-    # 3) letters, centred in each cell
-    font = _load_font(int(cell * 0.46 * S))
-    cap = font.getbbox("H")
-    cap_h = cap[3] - cap[1]
-    for r in range(rows):
-        for c in range(cols):
-            ch = str(grid[r][c]).upper()
-            bb = font.getbbox(ch)
-            cx = (pad + c * cell + cell / 2) * S
-            cy = (pad + r * cell + cell / 2) * S
-            tx = cx - (bb[0] + bb[2]) / 2
-            ty = cy - cap_h / 2 - cap[1]
-            draw.text((tx, ty), ch, font=font, fill=TEXT_COLOR)
 
-    img = img.resize((W, H), Image.LANCZOS)
-    out = io.BytesIO()
-    img.save(out, "PNG", optimize=True)
-    return out.getvalue()
+# ══════════════════════════════════════════════════════════════════════════════
+#  GAME START / LOBBY
+# ══════════════════════════════════════════════════════════════════════════════
+async def _begin_playing(game: WordGridGame, reply_to: int | None = None) -> bool:
+    try:
+        recent = await recent_words()
+        words, grid, placements = await asyncio.to_thread(build_board, game.hard, recent)
+    except Exception as e:
+        print(f"[WordGrid build] {type(e).__name__}: {e}", flush=True)
+        return False
+    game.words, game.grid, game.placements = words, grid, placements
+    game.state = "playing"
+    game.last_activity = datetime.now(timezone.utc)
+    game.started_at = game.last_activity
+    await remember_words(words)
+    try:
+        await _send_board(game.chat_id, game, reply_to)
+    except Exception as e:
+        print(f"[WordGrid send board] {type(e).__name__}: {e}", flush=True)
+        return False
+    await save_game(game)
+    return True
 
-class WordGridGame:
-    def __init__(self, chat_id: int, mode="free", hard=False, wager=0,
-                 starter_id=0, starter_name="", **kwargs):
-        self.chat_id = int(chat_id)
-        self.mode = mode
-        self.hard = bool(hard)
-        self.wager = int(wager or 0)
-        self.starter_id = int(starter_id or 0)
-        self.starter_name = starter_name or ""
-        self.state = kwargs.get("state", "playing" if mode == "free" else "lobby")
-        self.words = list(kwargs.get("words", []))
-        self.solved_indices = set(kwargs.get("solved_indices", []))
-        self.solved_by = {int(k):int(v) for k,v in kwargs.get("solved_by", {}).items()}
-        self.scores = {int(k):int(v) for k,v in kwargs.get("scores", {}).items()}
-        self.names = {int(k):v for k,v in kwargs.get("names", {}).items()}
-        self.mentions = {int(k):v for k,v in kwargs.get("mentions", {}).items()}
-        self.participants = set(int(x) for x in kwargs.get("participants", []))
-        self.confirmed = set(int(x) for x in kwargs.get("confirmed", []))
-        self.grid = kwargs.get("grid", [])
-        self.placements = kwargs.get("placements", [])
-        self.message_id = kwargs.get("message_id")
-        self.lobby_message_id = kwargs.get("lobby_message_id")
-        self.last_activity = kwargs.get("last_activity") or _now()
-        self.started_at = kwargs.get("started_at") or _now()
-        self.hint_used = set(str(x) for x in kwargs.get("hint_used", []))
-        self.auto_hint_sent = bool(kwargs.get("auto_hint_sent", False))
-        self.payout_done = bool(kwargs.get("payout_done", False))
-        self.created_at = kwargs.get("created_at") or _now()
 
-    def _points_for(self, idx):
-        table = POINTS_HARD if self.hard else POINTS_NORMAL
-        if len(self.solved_indices) == 0:
-            return table["first"]
-        if len(self.solved_indices) == len(self.words)-1:
-            return table["last"]
-        return table["middle"]
+async def _new_free(message: Message, hard: bool):
+    if not _is_group(message) or not message.from_user:
+        return await _reply(message, "❌ <b>ᴡᴏʀᴅ ɢʀɪᴅ ᴏɴʟʏ ᴡᴏʀᴋꜱ ɪɴ ɢʀᴏᴜᴘꜱ.</b>")
+    await _ensure_bg()
+    async with _lock(message.chat.id):
+        if get_game(message.chat.id):
+            return await _reply(message, "⚠️ <b>ᴀ ɢʀɪᴅ ɢᴀᴍᴇ ɪꜱ ᴀʟʀᴇᴀᴅʏ ʀᴜɴɴɪɴɢ.</b>\n<i>ꜰɪɴɪꜱʜ ɪᴛ ᴏʀ ᴜꜱᴇ</i> <code>/gridend</code>")
+        game = create_game(message.chat.id, mode="free", hard=hard,
+                           starter_id=message.from_user.id, starter_name=_name(message.from_user))
+        if not await _begin_playing(game, message.id):
+            remove_game(message.chat.id)
+            return await _reply(message, "❌ <b>ᴄᴏᴜʟᴅ ɴᴏᴛ ᴄʀᴇᴀᴛᴇ ᴀ ʙᴏᴀʀᴅ. ᴛʀʏ ᴀɢᴀɪɴ.</b>")
 
-    def solve_word(self, idx, user_id, user_name, mention):
-        if idx in self.solved_indices:
-            return 0
-        points = self._points_for(idx)
-        uid = int(user_id)
-        self.solved_indices.add(idx)
-        self.solved_by[idx] = uid
-        self.scores[uid] = self.scores.get(uid, 0) + points
-        self.names[uid] = user_name
-        self.mentions[uid] = mention
-        self.last_activity = _now()
-        self.auto_hint_sent = False      # next idle stretch gets its own hint
-        return points
 
-    def all_solved(self):
-        return len(self.solved_indices) == len(self.words)
-
-    def is_playing(self):
-        return self.state == "playing"
-
-    def to_doc(self):
-        return {
-            "_id": self.chat_id, "chat_id": self.chat_id, "mode": self.mode,
-            "hard": self.hard, "wager": self.wager, "starter_id": self.starter_id,
-            "starter_name": self.starter_name, "state": self.state, "words": self.words,
-            "solved_indices": list(self.solved_indices),
-            "solved_by": {str(k):v for k,v in self.solved_by.items()},
-            "scores": {str(k):v for k,v in self.scores.items()},
-            "names": {str(k):v for k,v in self.names.items()},
-            "mentions": {str(k):v for k,v in self.mentions.items()},
-            "participants": list(self.participants), "confirmed": list(self.confirmed),
-            "grid": self.grid, "placements": self.placements,
-            "message_id": self.message_id, "lobby_message_id": self.lobby_message_id,
-            "last_activity": self.last_activity, "started_at": self.started_at,
-            "hint_used": list(self.hint_used), "auto_hint_sent": self.auto_hint_sent,
-            "payout_done": self.payout_done, "created_at": self.created_at,
-        }
-
-ACTIVE_GAMES: dict[int, WordGridGame] = {}
-
-def get_game(chat_id):
-    return ACTIVE_GAMES.get(int(chat_id))
-
-def create_game(chat_id, **kwargs):
-    game = WordGridGame(chat_id, **kwargs)
-    ACTIVE_GAMES[int(chat_id)] = game
-    return game
-
-def remove_game(chat_id):
-    ACTIVE_GAMES.pop(int(chat_id), None)
-
-async def save_game(game):
-    if db is not None:
-        await db["wordgrid_games"].replace_one({"_id": game.chat_id}, game.to_doc(), upsert=True)
-
-async def load_games():
+async def _new_wager(message: Message, hard: bool):
+    if not _is_group(message) or not message.from_user:
+        return await _reply(message, "❌ <b>ᴡᴏʀᴅ ɢʀɪᴅ ᴏɴʟʏ ᴡᴏʀᴋꜱ ɪɴ ɢʀᴏᴜᴘꜱ.</b>")
+    await _ensure_bg()
+    cmd = "gridhard" if hard else "grid"
+    try:
+        amount = int(message.command[1].replace(",", ""))
+    except Exception:
+        return await _reply(message, f"❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/{cmd} &lt;amount&gt;</code>")
+    if amount < MIN_WAGER:
+        return await _reply(message, f"❌ <b>ᴍɪɴɪᴍᴜᴍ ᴡᴀɢᴇʀ ɪꜱ</b> <code>{MIN_WAGER}</code>.")
     if db is None:
+        return await _reply(message, "❌ <b>ᴡᴀɢᴇʀ ɢᴀᴍᴇꜱ ɴᴇᴇᴅ ᴛʜᴇ ᴅᴀᴛᴀʙᴀꜱᴇ.</b>")
+
+    uid = message.from_user.id
+    async with _lock(message.chat.id):
+        if get_game(message.chat.id):
+            return await _reply(message, "⚠️ <b>ᴀ ɢʀɪᴅ ɢᴀᴍᴇ ɪꜱ ᴀʟʀᴇᴀᴅʏ ʀᴜɴɴɪɴɢ.</b>")
+        await _ensure_user(message.from_user)
+        bal = await _balance(uid)
+        if bal < amount:
+            return await _reply(message, f"⚡ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ.</b> ʏᴏᴜ ʜᴀᴠᴇ <code>{bal}</code>.")
+        if not await remove_coins(uid, amount):
+            return await _reply(message, "❌ <b>ꜰᴀɪʟᴇᴅ ᴛᴏ ᴅᴇᴅᴜᴄᴛ ᴡᴀɢᴇʀ.</b>")
+        game = create_game(message.chat.id, mode="wager", hard=hard, wager=amount,
+                           starter_id=uid, starter_name=_name(message.from_user))
+        game.confirmed.add(uid)
+        game.participants.add(uid)
+        game.names[uid] = _name(message.from_user)
+        game.mentions[uid] = _mention(uid, _name(message.from_user))
+        text = _lobby_text(game)
+        msg = await _reply(message, text, reply_markup=_lobby_kb())
+        if msg:
+            game.lobby_message_id = msg.id
+        await save_game(game)
+    _lobby_tasks[message.chat.id] = asyncio.create_task(_lobby_timer(message.chat.id))
+
+
+def _lobby_text(game: WordGridGame) -> str:
+    kind = "ʜᴀʀᴅ" if game.hard else "ɴᴏʀᴍᴀʟ"
+    players = "\n".join(f"• {game.mentions.get(u) or u}" for u in game.confirmed)
+    return (
+        f"💰 <b>ᴡᴏʀᴅ ɢʀɪᴅ ᴡᴀɢᴇʀ</b> · {kind}\n\n"
+        f"🎟 <b>ᴇɴᴛʀʏ:</b> <code>{game.wager}</code>\n"
+        f"🏆 <b>ᴘᴏᴏʟ:</b> <code>{game.wager * len(game.confirmed)}</code> ({100 - TAX_PERCENT}% ᴛᴏ ᴡɪɴɴᴇʀ)\n\n"
+        f"<b>ᴘʟᴀʏᴇʀꜱ ({len(game.confirmed)}):</b>\n{players}\n\n"
+        f"<i>ꜱᴛᴀʀᴛꜱ ɪɴ {LOBBY_SECONDS}ꜱ · ɴᴇᴇᴅꜱ 2+ ᴘʟᴀʏᴇʀꜱ</i>"
+    )
+
+
+def _lobby_kb() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("➕ ᴊᴏɪɴ", callback_data="wg_join"),
+        InlineKeyboardButton("▶️ ꜱᴛᴀʀᴛ", callback_data="wg_start"),
+    ]])
+
+
+async def _join(chat_id: int, user) -> tuple[bool, str]:
+    async with _lock(chat_id):
+        game = get_game(chat_id)
+        if not game or game.state != "lobby":
+            return False, "ɴᴏ ᴡᴀɢᴇʀ ʟᴏʙʙʏ ᴏᴘᴇɴ."
+        uid = user.id
+        if uid in game.confirmed:
+            return False, "ʏᴏᴜ ᴀʀᴇ ᴀʟʀᴇᴀᴅʏ ɪɴ."
+        await _ensure_user(user)
+        if await _balance(uid) < game.wager:
+            return False, "ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ."
+        if not await remove_coins(uid, game.wager):
+            return False, "ꜰᴀɪʟᴇᴅ ᴛᴏ ᴅᴇᴅᴜᴄᴛ ᴡᴀɢᴇʀ."
+        game.confirmed.add(uid)
+        game.participants.add(uid)
+        game.names[uid] = _name(user)
+        game.mentions[uid] = _mention(uid, _name(user))
+        await save_game(game)
+        if game.lobby_message_id:
+            try:
+                await app.edit_message_text(chat_id, game.lobby_message_id, _lobby_text(game),
+                                            parse_mode=ParseMode.HTML, reply_markup=_lobby_kb())
+            except Exception:
+                pass
+        return True, "ᴊᴏɪɴᴇᴅ!"
+
+
+async def _refund_all(game: WordGridGame) -> None:
+    for uid in list(game.confirmed):
+        await _pay(uid, game.wager)
+
+
+async def _start_wager(chat_id: int) -> None:
+    async with _lock(chat_id):
+        game = get_game(chat_id)
+        if not game or game.state != "lobby":
+            return
+        if len(game.confirmed) < 2:
+            await _refund_all(game)
+            remove_game(chat_id)
+            await delete_saved_game(chat_id)
+            await _send(chat_id, "🚫 <b>ᴡᴀɢᴇʀ ᴄᴀɴᴄᴇʟʟᴇᴅ</b> — ɴᴏᴛ ᴇɴᴏᴜɢʜ ᴘʟᴀʏᴇʀꜱ. ᴇɴᴛʀɪᴇꜱ ʀᴇꜰᴜɴᴅᴇᴅ.")
+            return
+        if not await _begin_playing(game):
+            await _refund_all(game)
+            remove_game(chat_id)
+            await delete_saved_game(chat_id)
+            await _send(chat_id, "❌ <b>ʙᴏᴀʀᴅ ᴇʀʀᴏʀ — ᴇɴᴛʀɪᴇꜱ ʀᴇꜰᴜɴᴅᴇᴅ.</b>")
+
+
+async def _lobby_timer(chat_id: int) -> None:
+    try:
+        await asyncio.sleep(LOBBY_SECONDS)
+        await _start_wager(chat_id)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        _lobby_tasks.pop(chat_id, None)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  FINISH
+# ══════════════════════════════════════════════════════════════════════════════
+def _scoreboard(game: WordGridGame) -> str:
+    if not game.scores:
+        return "<i>ɴᴏ ᴏɴᴇ ꜱᴄᴏʀᴇᴅ.</i>"
+    medals = ["🥇", "🥈", "🥉"]
+    rows = sorted(game.scores.items(), key=lambda kv: -kv[1])
+    return "\n".join(
+        f"{medals[i] if i < 3 else '▫️'} {game.mentions.get(u) or _esc(game.names.get(u, u))}"
+        f" — <code>{s}</code> ᴘᴛꜱ" for i, (u, s) in enumerate(rows[:10]))
+
+
+async def _finish(game: WordGridGame, reason: str) -> None:
+    """Caller must hold the chat lock."""
+    if game.state == "finished":
         return
-    async for doc in db["wordgrid_games"].find({"state": {"$in":["lobby","playing"]}}):
-        doc.pop("_id", None)
+    game.state = "finished"
+    chat_id = game.chat_id
+    extra = ""
+    if game.mode == "wager" and not game.payout_done:
+        game.payout_done = True
+        pool = game.wager * len(game.confirmed)
+        top = max(game.scores.values(), default=0)
+        if top <= 0:
+            await _refund_all(game)
+            extra = "\n\n💸 <i>ɴᴏ ꜱᴄᴏʀᴇ — ᴇɴᴛʀɪᴇꜱ ʀᴇꜰᴜɴᴅᴇᴅ.</i>"
+        else:
+            winners = [u for u, s in game.scores.items() if s == top and u in game.confirmed]
+            tax = pool * TAX_PERCENT // 100
+            share = (pool - tax) // max(1, len(winners))
+            for u in winners:
+                await _pay(u, share)
+            await _credit_elara(pool - share * len(winners))
+            wn = ", ".join(game.mentions.get(u) or str(u) for u in winners)
+            extra = f"\n\n💰 <b>ᴡɪɴɴᴇʀ:</b> {wn} — <code>{share}</code> ᴄᴏɪɴꜱ"
+    if game.scores:
+        top_uid = max(game.scores, key=lambda u: game.scores[u])
+        await _stat_inc(top_uid, game.names.get(top_uid, ""), games_won=1)
+    for u in game.scores:
+        await _stat_inc(u, game.names.get(u, ""), games_played=1)
+    try:
+        data = await asyncio.to_thread(_render_grid_image, game.grid, game.placements, game.hard)
+        bio = io.BytesIO(data)
+        bio.name = "wordgrid_final.png"
+        await app.send_photo(chat_id, bio, caption=f"{reason}\n\n{_scoreboard(game)}{extra}",
+                             parse_mode=ParseMode.HTML)
+    except Exception:
+        await _send(chat_id, f"{reason}\n\n{_scoreboard(game)}{extra}")
+    remove_game(chat_id)
+    await delete_saved_game(chat_id)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  GUESSING
+# ══════════════════════════════════════════════════════════════════════════════
+@app.on_message(filters.group & filters.text, group=11)
+async def wordgrid_guess(_, message: Message):
+    if not message.from_user or message.from_user.is_bot or not message.text:
+        return
+    text = message.text.strip()
+    if not text or text[0] in PREFIXES or not text.isalpha() or not text.isascii():
+        return
+    game = get_game(message.chat.id)
+    if not game or not game.is_playing():
+        return
+    if game.mode == "wager" and message.from_user.id not in game.confirmed:
+        return
+    if check_guess(game, text) is None:
+        return
+    async with _lock(message.chat.id):
+        game = get_game(message.chat.id)
+        if not game or not game.is_playing():
+            return
+        idx = check_guess(game, text)
+        if idx is None or idx in game.solved_indices:
+            return
+        u = message.from_user
+        pts = game.solve_word(idx, u.id, _name(u), _mention(u.id, _name(u)))
+        await _stat_inc(u.id, _name(u), words=1, points=pts)
         try:
-            game = WordGridGame(doc.pop("chat_id"), **doc)
-            ACTIVE_GAMES[game.chat_id] = game
-        except Exception as exc:
-            print(f"[WORDGRID] restore failed: {exc}")
+            await message.react("🎉")
+        except Exception:
+            pass
+        if game.all_solved():
+            await _reply(message, f"✅ <code>{_esc(game.words[idx])}</code> <b>+{pts}</b>")
+            await _finish(game, "🏁 <b>ᴀʟʟ ᴡᴏʀᴅꜱ ꜰᴏᴜɴᴅ!</b>")
+            return
+        left = len(game.words) - len(game.solved_indices)
+        await _reply(message, f"✅ <code>{_esc(game.words[idx])}</code> <b>+{pts}</b> · {left} ʟᴇꜰᴛ")
+        await save_game(game)
 
-async def delete_saved_game(chat_id):
-    if db is not None:
-        await db["wordgrid_games"].delete_one({"_id": int(chat_id)})
 
-def check_guess(game, guess):
-    guess = guess.strip().upper()
-    for i, word in enumerate(game.words):
-        if word == guess:
-            return i
-    return None
+# ══════════════════════════════════════════════════════════════════════════════
+#  COMMANDS
+# ══════════════════════════════════════════════════════════════════════════════
+@app.on_message(filters.command("new", prefixes=PREFIXES) & filters.group)
+async def cmd_new(_, m: Message):
+    await _new_free(m, False)
+
+
+@app.on_message(filters.command(["new_hard", "newhard"], prefixes=PREFIXES) & filters.group)
+async def cmd_new_hard(_, m: Message):
+    await _new_free(m, True)
+
+
+@app.on_message(filters.command("grid", prefixes=PREFIXES) & filters.group)
+async def cmd_grid(_, m: Message):
+    await _new_wager(m, False)
+
+
+@app.on_message(filters.command("gridhard", prefixes=PREFIXES) & filters.group)
+async def cmd_gridhard(_, m: Message):
+    await _new_wager(m, True)
+
+
+@app.on_message(filters.command("joingrid", prefixes=PREFIXES) & filters.group)
+async def cmd_joingrid(_, m: Message):
+    if not m.from_user:
+        return
+    await _ensure_bg()
+    ok, msg = await _join(m.chat.id, m.from_user)
+    await _reply(m, ("✅ " if ok else "❌ ") + f"<b>{msg}</b>")
+
+
+@app.on_message(filters.command(["gridend", "gridcancel"], prefixes=PREFIXES) & filters.group)
+async def cmd_gridend(_, m: Message):
+    if not m.from_user:
+        return
+    async with _lock(m.chat.id):
+        game = get_game(m.chat.id)
+        if not game:
+            return await _reply(m, "❌ <b>ɴᴏ ᴀᴄᴛɪᴠᴇ ɢʀɪᴅ ɢᴀᴍᴇ.</b>")
+        if not (m.from_user.id == game.starter_id or await _is_admin(m.chat.id, m.from_user.id)):
+            return await _reply(m, "❌ <b>ᴏɴʟʏ ᴛʜᴇ ꜱᴛᴀʀᴛᴇʀ ᴏʀ ᴀᴅᴍɪɴꜱ ᴄᴀɴ ᴇɴᴅ ɪᴛ.</b>")
+        task = _lobby_tasks.pop(m.chat.id, None)
+        if task:
+            task.cancel()
+        if game.state == "lobby":
+            await _refund_all(game)
+            remove_game(m.chat.id)
+            await delete_saved_game(m.chat.id)
+            return await _reply(m, "🚫 <b>ʟᴏʙʙʏ ᴄᴀɴᴄᴇʟʟᴇᴅ — ᴇɴᴛʀɪᴇꜱ ʀᴇꜰᴜɴᴅᴇᴅ.</b>")
+        await _finish(game, "🛑 <b>ɢᴀᴍᴇ ᴇɴᴅᴇᴅ.</b>")
+
+
+async def _give_hint(game: WordGridGame) -> str | None:
+    left = [i for i in range(len(game.words))
+            if i not in game.solved_indices and game.words[i] not in game.hint_used]
+    if not left:
+        left = [i for i in range(len(game.words)) if i not in game.solved_indices]
+    if not left:
+        return None
+    import random
+    i = random.choice(left)
+    w = game.words[i]
+    game.hint_used.add(w)
+    return f"💡 <b>ʜɪɴᴛ:</b> ᴀ ᴡᴏʀᴅ ꜱᴛᴀʀᴛɪɴɢ ᴡɪᴛʜ <code>{w[0]}</code> ({len(w)} ʟᴇᴛᴛᴇʀꜱ)"
+
+
+@app.on_message(filters.command("hint", prefixes=PREFIXES) & filters.group)
+async def cmd_hint(_, m: Message):
+    if not m.from_user:
+        return
+    async with _lock(m.chat.id):
+        game = get_game(m.chat.id)
+        if not game or not game.is_playing():
+            return
+        uid = m.from_user.id
+        today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        free = False
+        if db is not None:
+            try:
+                r = await db["wordgrid_hint_daily"].update_one(
+                    {"_id": uid, "day": {"$ne": today}}, {"$set": {"day": today}}, upsert=False)
+                if r.modified_count == 1:
+                    free = True
+                else:
+                    exists = await db["wordgrid_hint_daily"].find_one({"_id": uid})
+                    if not exists:
+                        try:
+                            await db["wordgrid_hint_daily"].insert_one({"_id": uid, "day": today})
+                            free = True
+                        except Exception:
+                            free = False
+            except Exception as e:
+                print(f"[WordGrid hint] {type(e).__name__}: {e}", flush=True)
+        if not free:
+            await _ensure_user(m.from_user)
+            if not await remove_coins(uid, HINT_COST):
+                return await _reply(m, f"⚡ <b>ꜰʀᴇᴇ ʜɪɴᴛ ᴜꜱᴇᴅ ᴛᴏᴅᴀʏ.</b> ᴇxᴛʀᴀ ʜɪɴᴛꜱ ᴄᴏꜱᴛ <code>{HINT_COST}</code> ᴄᴏɪɴꜱ.")
+            await _credit_elara(HINT_COST)
+        text = await _give_hint(game)
+        if text:
+            game.last_activity = datetime.now(timezone.utc)
+            await _reply(m, text + ("\n<i>(ꜰʀᴇᴇ ᴅᴀɪʟʏ ʜɪɴᴛ)</i>" if free else f"\n<i>(-{HINT_COST} ᴄᴏɪɴꜱ)</i>"))
+            await save_game(game)
+
+
+@app.on_message(filters.command("gridtop", prefixes=PREFIXES))
+async def cmd_gridtop(_, m: Message):
+    if db is None:
+        return await _reply(m, "❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
+    rows = [d async for d in db["wordgrid_stats"].find({}).sort("points", -1).limit(10)]
+    if not rows:
+        return await _reply(m, "📭 <b>ɴᴏ ꜱᴛᴀᴛꜱ ʏᴇᴛ.</b>")
+    medals = ["🥇", "🥈", "🥉"]
+    lines = ["🏆 <b>ᴡᴏʀᴅ ɢʀɪᴅ — ᴛᴏᴘ 10</b>", ""]
+    for i, d in enumerate(rows):
+        lines.append(f"{medals[i] if i < 3 else f'{i + 1}.'} {_mention(d['_id'], d.get('name') or d['_id'])}"
+                     f" — <code>{d.get('points', 0)}</code> ᴘᴛꜱ · {d.get('words', 0)} ᴡᴏʀᴅꜱ")
+    await _reply(m, "\n".join(lines))
+
+
+@app.on_message(filters.command("gridstats", prefixes=PREFIXES))
+async def cmd_gridstats(_, m: Message):
+    if not m.from_user or db is None:
+        return
+    target = (m.reply_to_message.from_user if m.reply_to_message and m.reply_to_message.from_user
+              else m.from_user)
+    d = await db["wordgrid_stats"].find_one({"_id": target.id}) or {}
+    await _reply(m, (
+        f"📊 <b>{_esc(_name(target))} — ᴡᴏʀᴅ ɢʀɪᴅ</b>\n\n"
+        f"🔤 ᴡᴏʀᴅꜱ ꜰᴏᴜɴᴅ: <code>{d.get('words', 0)}</code>\n"
+        f"⭐ ᴘᴏɪɴᴛꜱ: <code>{d.get('points', 0)}</code>\n"
+        f"🎮 ɢᴀᴍᴇꜱ: <code>{d.get('games_played', 0)}</code>\n"
+        f"🏅 ᴡɪɴꜱ: <code>{d.get('games_won', 0)}</code>"))
+
+
+@app.on_message(filters.command("gridhelp", prefixes=PREFIXES))
+async def cmd_gridhelp(_, m: Message):
+    n, h = words_per_board(False), words_per_board(True)
+    await _reply(m, (
+        "🔠 <b>ᴡᴏʀᴅ ɢʀɪᴅ ʜᴇʟᴘ</b>\n\n"
+        f"ꜰɪɴᴅ ᴀʟʟ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ ({n} ɴᴏʀᴍᴀʟ / {h} ʜᴀʀᴅ) — ꜱɪᴅᴇᴡᴀʏꜱ, ʙᴀᴄᴋᴡᴀʀᴅꜱ & ᴅɪᴀɢᴏɴᴀʟ. "
+        "ᴛʏᴘᴇ ᴛʜᴇ ᴡᴏʀᴅ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ ᴛᴏ ꜱᴄᴏʀᴇ.\n\n"
+        "<code>/new</code> · <code>/new_hard</code> — ꜰʀᴇᴇ ɢᴀᴍᴇ\n"
+        "<code>/grid &lt;amt&gt;</code> · <code>/gridhard &lt;amt&gt;</code> — ᴡᴀɢᴇʀ ɢᴀᴍᴇ\n"
+        "<code>/joingrid</code> — ᴊᴏɪɴ ʟᴏʙʙʏ\n"
+        f"<code>/hint</code> — 1 ꜰʀᴇᴇ/ᴅᴀʏ, ᴇxᴛʀᴀ {HINT_COST} $\n"
+        "<code>/gridend</code> — ᴇɴᴅ ɢᴀᴍᴇ\n"
+        "<code>/gridtop</code> · <code>/gridstats</code>\n\n"
+        f"💰 ᴡᴀɢᴇʀ ᴡɪɴɴᴇʀ ɢᴇᴛꜱ {100 - TAX_PERCENT}% ᴏꜰ ᴛʜᴇ ᴘᴏᴏʟ\n"
+        "⏳ 5 ᴍɪɴ ɪᴅʟᴇ = ꜰʀᴇᴇ ʜɪɴᴛ · 10 ᴍɪɴ ɪᴅʟᴇ = ʀᴏᴜɴᴅ ᴇɴᴅꜱ"))
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  CALLBACKS
+# ══════════════════════════════════════════════════════════════════════════════
+@app.on_callback_query(filters.regex(r"^wg_refresh$"))
+async def cb_refresh(_, q: CallbackQuery):
+    chat_id = q.message.chat.id
+    game = get_game(chat_id)
+    if not game or not game.is_playing():
+        return await q.answer("ɢᴀᴍᴇ ᴇɴᴅᴇᴅ.", show_alert=False)
+    now = asyncio.get_event_loop().time()
+    if now - _last_refresh.get(chat_id, 0) < REFRESH_COOLDOWN:
+        return await q.answer("ᴡᴀɪᴛ ᴀ ꜱᴇᴄ…")
+    _last_refresh[chat_id] = now
+    try:
+        data = await _image(game)
+        bio = io.BytesIO(data)
+        bio.name = "wordgrid.png"
+        await q.message.edit_media(
+            InputMediaPhoto(bio, caption=_caption(game), parse_mode=ParseMode.HTML),
+            reply_markup=_kb())
+        await q.answer("🔄")
+    except Exception as e:
+        print(f"[WordGrid refresh] {type(e).__name__}: {e}", flush=True)
+        await q.answer("ᴀʟʀᴇᴀᴅʏ ᴜᴘ ᴛᴏ ᴅᴀᴛᴇ.")
+
+
+@app.on_callback_query(filters.regex(r"^wg_join$"))
+async def cb_join(_, q: CallbackQuery):
+    ok, msg = await _join(q.message.chat.id, q.from_user)
+    await q.answer(msg, show_alert=not ok)
+
+
+@app.on_callback_query(filters.regex(r"^wg_start$"))
+async def cb_start(_, q: CallbackQuery):
+    game = get_game(q.message.chat.id)
+    if not game or game.state != "lobby":
+        return await q.answer("ɴᴏ ʟᴏʙʙʏ.")
+    if q.from_user.id != game.starter_id:
+        return await q.answer("ᴏɴʟʏ ᴛʜᴇ ꜱᴛᴀʀᴛᴇʀ ᴄᴀɴ ꜱᴛᴀʀᴛ ɴᴏᴡ.", show_alert=True)
+    task = _lobby_tasks.pop(q.message.chat.id, None)
+    if task:
+        task.cancel()
+    await q.answer()
+    await _start_wager(q.message.chat.id)
+
+
+# ══════════════════════════════════════════════════════════════════════════════
+#  IDLE WATCHER (5 min → free hint, 10 min → round ends)
+# ══════════════════════════════════════════════════════════════════════════════
+async def _idle_watcher() -> None:
+    while True:
+        await asyncio.sleep(20)
+        now = datetime.now(timezone.utc)
+        for chat_id, game in list(ACTIVE_GAMES.items()):
+            try:
+                if game.state == "lobby":
+                    if chat_id not in _lobby_tasks:     # restored after restart
+                        _lobby_tasks[chat_id] = asyncio.create_task(_lobby_timer(chat_id))
+                    continue
+                if not game.is_playing():
+                    continue
+                last = game.last_activity
+                if last.tzinfo is None:
+                    last = last.replace(tzinfo=timezone.utc)
+                idle = (now - last).total_seconds()
+                if idle >= IDLE_END_SECONDS:
+                    async with _lock(chat_id):
+                        g = get_game(chat_id)
+                        if g and g.is_playing():
+                            await _finish(g, "⌛ <b>ʀᴏᴜɴᴅ ᴇɴᴅᴇᴅ — 10 ᴍɪɴ ɪɴᴀᴄᴛɪᴠᴇ.</b>")
+                elif idle >= IDLE_HINT_SECONDS and not game.auto_hint_sent:
+                    async with _lock(chat_id):
+                        g = get_game(chat_id)
+                        if g and g.is_playing() and not g.auto_hint_sent:
+                            g.auto_hint_sent = True
+                            text = await _give_hint(g)
+                            if text:
+                                await _send(chat_id, text + "\n<i>(ᴀᴜᴛᴏ ʜɪɴᴛ — ɪᴅʟᴇ)</i>")
+                            await save_game(g)
+            except Exception as e:
+                print(f"[WordGrid watcher] {type(e).__name__}: {e}", flush=True)
