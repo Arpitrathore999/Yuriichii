@@ -23,8 +23,8 @@ log = logging.getLogger("carrom")
 # ============================== PHYSICS ==============================
 W = 700.0                       # playing area (square), origin top-left, y down
 C = W / 2
-RC, RS, PR = 16.0, 22.0, 30.0   # coin, striker, pocket radius
-POCKETS = [(17.0, 17.0), (W - 17.0, 17.0), (17.0, W - 17.0), (W - 17.0, W - 17.0)]
+RC, RS, PR = 16.0, 22.0, 33.0   # coin, striker, pocket radius
+POCKETS = [(36.0, 36.0), (W - 36.0, 36.0), (36.0, W - 36.0), (W - 36.0, W - 36.0)]   # = the drawn holes
 PK2 = PR * PR
 DT = 1.0 / 120.0
 FR = 0.992                      # per-step velocity damping
