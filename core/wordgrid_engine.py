@@ -4,6 +4,7 @@ from __future__ import annotations
 import io
 import os
 import random
+from pathlib import Path
 from datetime import datetime, timezone
 from typing import Optional
 
@@ -33,53 +34,180 @@ ASTRONAUT METEORITE PARALLAX SYMBIOSIS TELESCOPE VORTEXES WEREWOLF CHRONICLE DYN
 ADVENTURE BEAUTIFUL CROCODILE CHOCOLATE BUTTERFLY DANGEROUS EVANESCENT FASCINATING HYPOTHESIS ILLUMINATE JUGGERNAUT LABORATORY
 """.split()
 
-DIRECTIONS = [(0,1),(1,0),(1,1),(1,-1),(0,-1),(-1,0),(-1,-1),(-1,1)]
-LINE_COLORS = [(220,50,50),(50,130,220),(50,200,50),(230,150,50),(150,50,220),
-               (50,200,200),(220,50,180),(180,180,50),(100,150,250),(100,250,150)]
+# ── Word pools (data/wordgrid_normal.txt, data/wordgrid_hard.txt) ───────────────
+_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+_POOL_CACHE: dict = {}
+
+# words per board: 14 normal / 15 hard, with a spread of lengths
+NORMAL_PLAN = {3: 1, 4: 3, 5: 4, 6: 3, 7: 2, 8: 1}          # = 14
+HARD_PLAN   = {5: 1, 6: 3, 7: 4, 8: 4, 9: 2, 10: 1}         # = 15
+GRID_NORMAL, GRID_HARD = 10, 12
+RECENT_LIMIT = 350            # last N used words are not picked again
+
+# direction weights: straight left→right / top→bottom are rare, the rest are
+# reversed, upward and diagonal ("tedha-medha") so words are hard to spot.
+DIR_WEIGHTS = {(0, 1): 1, (1, 0): 1, (0, -1): 3, (-1, 0): 3,
+               (1, 1): 4, (1, -1): 4, (-1, -1): 4, (-1, 1): 4}
+DIRECTIONS = list(DIR_WEIGHTS)
 
 def _now():
     return datetime.now(timezone.utc)
 
-def _pick_words(hard: bool) -> list[str]:
-    pool = list(dict.fromkeys(w for w in (HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)
-                              if (4 <= len(w) <= 9 if hard else 3 <= len(w) <= 8)))
-    random.shuffle(pool)
-    # Keep the board solvable and exactly ten words.
-    return pool[:10]
+def words_per_board(hard: bool) -> int:
+    return sum((HARD_PLAN if hard else NORMAL_PLAN).values())
+
+def _load_pool(hard: bool) -> list[str]:
+    cached = _POOL_CACHE.get(hard)
+    if cached is not None:
+        return cached
+    lo, hi = (5, 10) if hard else (3, 8)
+    path = _DATA_DIR / ("wordgrid_hard.txt" if hard else "wordgrid_normal.txt")
+    words: list[str] = []
+    try:
+        words = [w.strip().upper() for w in path.read_text(encoding="utf-8").splitlines()]
+    except Exception as exc:
+        print(f"[WORDGRID] could not read {path.name}: {exc} — using the small built-in list", flush=True)
+    if len(words) < 100:
+        words = list(HARD_WORDS_POOL if hard else NORMAL_WORDS_POOL)
+    pool = list(dict.fromkeys(w for w in words if w.isalpha() and w.isascii() and lo <= len(w) <= hi))
+    _POOL_CACHE[hard] = pool
+    return pool
+
+def _clashes(word: str, chosen: list[str]) -> bool:
+    """True if one word sits inside another (or its reverse) — would make accidental duplicates."""
+    for other in chosen:
+        a, b = (word, other) if len(word) <= len(other) else (other, word)
+        if a in b or a in b[::-1]:
+            return True
+    return False
+
+def _pick_words(hard: bool, exclude=None) -> list[str]:
+    """14 (normal) / 15 (hard) fresh words; anything in `exclude` (recently used) is skipped."""
+    plan = HARD_PLAN if hard else NORMAL_PLAN
+    total = sum(plan.values())
+    banned = {str(w).upper() for w in (exclude or ())}
+    pool = _load_pool(hard)
+    fresh = [w for w in pool if w not in banned]
+    if len(fresh) < total * 3:           # pool nearly exhausted → relax the memory
+        fresh = list(pool)
+    buckets: dict[int, list[str]] = {}
+    for w in fresh:
+        buckets.setdefault(len(w), []).append(w)
+    for lst in buckets.values():
+        random.shuffle(lst)
+
+    chosen: list[str] = []
+    for length, count in plan.items():
+        got = 0
+        for w in buckets.get(length, []):
+            if got >= count:
+                break
+            if not _clashes(w, chosen):
+                chosen.append(w)
+                got += 1
+    if len(chosen) < total:              # a length bucket ran dry → fill from anywhere
+        rest = [w for w in fresh if w not in chosen]
+        random.shuffle(rest)
+        for w in rest:
+            if len(chosen) >= total:
+                break
+            if not _clashes(w, chosen):
+                chosen.append(w)
+    random.shuffle(chosen)
+    return chosen
 
 def _make_grid(words: list[str], hard: bool):
-    rows = cols = 10 if hard else 9
-    for _attempt in range(30):
+    size = GRID_HARD if hard else GRID_NORMAL
+    rows = cols = size
+    max_straight = max(1, len(words) // 6)
+    for _attempt in range(120):
         grid = [["" for _ in range(cols)] for _ in range(rows)]
         placements = []
-        ordered = sorted(words, key=len, reverse=True)
         ok_all = True
-        for word in ordered:
-            candidates = []
-            for dr, dc in DIRECTIONS:
+        for word in sorted(words, key=len, reverse=True):
+            n = len(word)
+            cands, weights = [], []
+            for (dr, dc), dir_w in DIR_WEIGHTS.items():
                 for r in range(rows):
+                    er = r + dr * (n - 1)
+                    if not 0 <= er < rows:
+                        continue
                     for c in range(cols):
-                        er, ec = r + dr*(len(word)-1), c + dc*(len(word)-1)
-                        if not (0 <= er < rows and 0 <= ec < cols):
+                        ec = c + dc * (n - 1)
+                        if not 0 <= ec < cols:
                             continue
-                        cells = [(r+dr*i, c+dc*i) for i in range(len(word))]
-                        if all(grid[rr][cc] in ("", ch) for (rr,cc),ch in zip(cells,word)):
-                            candidates.append(cells)
-            if not candidates:
+                        overlap, fits = 0, True
+                        for i, ch in enumerate(word):
+                            cell = grid[r + dr * i][c + dc * i]
+                            if cell == "":
+                                continue
+                            if cell == ch:
+                                overlap += 1
+                            else:
+                                fits = False
+                                break
+                        if fits and overlap < n:
+                            cands.append((r, c, dr, dc))
+                            weights.append(dir_w * (1 + 0.5 * overlap))   # crossings make it denser
+            if not cands:
                 ok_all = False
                 break
-            cells = random.choice(candidates)
-            for (rr,cc), ch in zip(cells,word):
+            r, c, dr, dc = random.choices(cands, weights=weights, k=1)[0]
+            cells = [(r + dr * i, c + dc * i) for i in range(n)]
+            for (rr, cc), ch in zip(cells, word):
                 grid[rr][cc] = ch
-            placements.append({"word": word, "cells": cells})
-        if ok_all:
-            random.shuffle(placements)
-            for r in range(rows):
-                for c in range(cols):
-                    if not grid[r][c]:
-                        grid[r][c] = random.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-            return grid, placements
+            placements.append({"word": word, "cells": cells, "dir": [dr, dc]})
+        if not ok_all:
+            continue
+        straight = sum(1 for p in placements if tuple(p["dir"]) in ((0, 1), (1, 0)))
+        if straight > max_straight:      # too many easy words → try again
+            continue
+        for p in placements:             # stable highlight colour per word
+            p["ci"] = words.index(p["word"]) % len(HILITE_PALETTE)
+        random.shuffle(placements)
+        for r in range(rows):
+            for c in range(cols):
+                if not grid[r][c]:
+                    grid[r][c] = random.choice("ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+        return grid, placements
     raise RuntimeError("Could not create a complete WordGrid board")
+
+def build_board(hard: bool, exclude=None):
+    """(words, grid, placements) — retries with a fresh word set if a layout fails."""
+    for _ in range(15):
+        words = _pick_words(hard, exclude)
+        try:
+            grid, placements = _make_grid(words, hard)
+            return words, grid, placements
+        except RuntimeError:
+            continue
+    raise RuntimeError("Could not build a WordGrid board")
+
+# ── Recently used words (so new games never repeat the same words) ─────────────
+_RECENT_MEM: list[str] = []
+
+async def recent_words() -> set:
+    if db is None:
+        return set(_RECENT_MEM)
+    try:
+        doc = await db["wordgrid_recent"].find_one({"_id": "global"})
+        return set((doc or {}).get("words", [])) | set(_RECENT_MEM)
+    except Exception:
+        return set(_RECENT_MEM)
+
+async def remember_words(words) -> None:
+    words = [str(w).upper() for w in words]
+    _RECENT_MEM.extend(words)
+    del _RECENT_MEM[:-RECENT_LIMIT]
+    if db is None:
+        return
+    try:
+        await db["wordgrid_recent"].update_one(
+            {"_id": "global"},
+            {"$push": {"words": {"$each": words, "$slice": -RECENT_LIMIT}}},
+            upsert=True)
+    except Exception as exc:
+        print(f"[WORDGRID] could not save recent words: {exc}", flush=True)
 
 # ── Grid image renderer ───────────────────────────────────────────────────────
 # Look: white board, thin light-grey grid, Montserrat letters, soft pink
@@ -96,12 +224,17 @@ _FONT_CACHE: dict[int, ImageFont.FreeTypeFont] = {}
 BG_COLOR = (255, 255, 255)
 LINE_COLOR = (205, 205, 205)
 TEXT_COLOR = (38, 38, 38)
-HILITE_COLOR = (255, 148, 148)
-HILITE_ALPHA = 150          # 0-255, pink pill strength
+# one soft colour per word (stable: the word keeps its colour for the whole game)
+HILITE_PALETTE = [
+    (255, 148, 148), (255, 190, 120), (246, 224, 110), (150, 222, 140), (110, 214, 205),
+    (130, 190, 255), (190, 160, 255), (255, 150, 215), (170, 205, 120), (255, 170, 110),
+    (120, 165, 235), (225, 175, 230), (200, 230, 140), (255, 205, 160), (140, 225, 235),
+]
+HILITE_ALPHA = 160          # 0-255, pill strength
 _SS = 3                     # supersampling factor (smooth pill edges)
 
 
-RENDERER_VERSION = "white-pink-v2"
+RENDERER_VERSION = "multicolor-v3"
 
 
 def _load_font(size: int):
@@ -127,7 +260,7 @@ def _load_font(size: int):
 
 def _render_grid_image(grid, solved_placements, hard: bool) -> bytes:
     rows, cols = len(grid), len(grid[0])
-    cell = 52 if hard else 58
+    cell = 48 if hard else 56
     pad = 18
     W, H = cols * cell + pad * 2, rows * cell + pad * 2
     S = _SS
@@ -145,26 +278,23 @@ def _render_grid_image(grid, solved_placements, hard: bool) -> bytes:
         y = (pad + r * cell) * S
         draw.line([(x0, y), (x1, y)], fill=LINE_COLOR, width=lw)
 
-    # 2) pink rounded pills for solved words (one merged mask → uniform colour)
-    if solved_placements:
+    # 2) rounded pills, one colour per solved word
+    radius = cell * 0.40 * S
+    for idx, placement in enumerate(solved_placements or []):
+        pts = [((pad + c * cell + cell / 2) * S, (pad + r * cell + cell / 2) * S)
+               for r, c in placement["cells"]]
+        if not pts:
+            continue
         mask = Image.new("L", img.size, 0)
         md = ImageDraw.Draw(mask)
-        radius = cell * 0.40 * S
-        for placement in solved_placements:
-            pts = [((pad + c * cell + cell / 2) * S, (pad + r * cell + cell / 2) * S)
-                   for r, c in placement["cells"]]
-            if not pts:
-                continue
-            (ax, ay), (bx, by) = pts[0], pts[-1]
-            if len(pts) > 1:
-                md.line([(ax, ay), (bx, by)], fill=HILITE_ALPHA, width=int(radius * 2))
-            for (px, py) in (pts[0], pts[-1]):
-                md.ellipse((px - radius, py - radius, px + radius, py + radius),
-                           fill=HILITE_ALPHA)
-        pink = Image.new("RGB", img.size, HILITE_COLOR)
-        img = Image.composite(pink, img, mask.point(lambda v: v))
-        # composite() treats mask as 0-255 blend → v/255 strength, as wanted
-        draw = ImageDraw.Draw(img)
+        (ax, ay), (bx, by) = pts[0], pts[-1]
+        if len(pts) > 1:
+            md.line([(ax, ay), (bx, by)], fill=HILITE_ALPHA, width=int(radius * 2))
+        for (px, py) in (pts[0], pts[-1]):
+            md.ellipse((px - radius, py - radius, px + radius, py + radius), fill=HILITE_ALPHA)
+        color = HILITE_PALETTE[int(placement.get("ci", idx)) % len(HILITE_PALETTE)]
+        img = Image.composite(Image.new("RGB", img.size, color), img, mask)
+    draw = ImageDraw.Draw(img)
 
     # 3) letters, centred in each cell
     font = _load_font(int(cell * 0.46 * S))
@@ -233,6 +363,7 @@ class WordGridGame:
         self.names[uid] = user_name
         self.mentions[uid] = mention
         self.last_activity = _now()
+        self.auto_hint_sent = False      # next idle stretch gets its own hint
         return points
 
     def all_solved(self):
