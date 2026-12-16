@@ -23,7 +23,7 @@ log = logging.getLogger("carrom")
 # ============================== PHYSICS ==============================
 W = 700.0                       # playing area (square), origin top-left, y down
 C = W / 2
-RC, RS, PR = 14.0, 19.0, 27.0   # coin, striker, pocket radius
+RC, RS, PR = 16.0, 22.0, 30.0   # coin, striker, pocket radius
 POCKETS = [(17.0, 17.0), (W - 17.0, 17.0), (17.0, W - 17.0), (W - 17.0, W - 17.0)]
 PK2 = PR * PR
 DT = 1.0 / 120.0
@@ -276,7 +276,8 @@ def eval_cands(coins, sd, team, cands):
 
 
 # ============================== ROOMS ==============================
-CFG = {"token": "", "bot": "", "app": "carrom", "on_finish": None}
+CFG = {"token": "", "bot": "", "app": "carrom", "on_finish": None, "charge": None, "refund": None,
+       "free_note": ""}
 ROOMS = {}
 
 
@@ -295,8 +296,9 @@ def new_code():
             return c
 
 
-def create_room(chat_id=None, host_uid=None):
+def create_room(chat_id=None, host_uid=None, bet=0):
     r = Room(new_code(), chat_id, host_uid)
+    r.bet = int(bet or 0)
     ROOMS[r.code] = r
     return r
 
@@ -350,6 +352,7 @@ class Room:
         s.coins, s.down, s.q = layout(), [[], []], None
         s.aim_at = 0.0
         s.host_seen = False
+        s.bet, s.paid, s.starting, s.combo = 0, [], False, 0
 
     # ---------- helpers ----------
     def left(s):
@@ -397,7 +400,8 @@ class Room:
             "turn": s.turn, "left": s.left(), "hostId": s.host_uid,
             "q": s.q, "busy": s.busy, "tl": tl, "tsecs": TURN_SECS, "result": s.result, "rmsg": s.rmsg,
             "specs": [{"n": v["name"]} for v in list(s.specs.values())[:40]], "nspecs": len(s.specs),
-            "chat": s.chat[-60:],
+            "chat": s.chat[-60:], "bet": s.bet,
+            "note": ("💰 Bet %d each · winner takes the pot (10%% fee to Elara)" % s.bet) if s.bet else CFG.get("free_note", ""),
         }
 
     def sync(s):
@@ -409,7 +413,7 @@ class Room:
         return [x for x in s.seats if x and not x.bot]
 
     def set_mode(s, uid, mode):
-        if uid != s.host_uid or s.phase != "lobby" or mode not in SIDES or mode == s.mode:
+        if uid != s.host_uid or s.phase != "lobby" or s.starting or mode not in SIDES or mode == s.mode:
             return
         hs = s.humans()
         s.mode = mode
@@ -455,7 +459,7 @@ class Room:
         return False
 
     def sit(s, uid, idx):
-        if s.phase != "lobby" or not isinstance(idx, int) or not 0 <= idx < len(s.seats) or s.seats[idx] is not None:
+        if s.phase != "lobby" or s.starting or not isinstance(idx, int) or not 0 <= idx < len(s.seats) or s.seats[idx] is not None:
             return
         cur = s.seat_of(uid)
         x = s.seats[cur] if cur >= 0 else s.specs_take(uid)
@@ -468,7 +472,7 @@ class Room:
 
     def stand(s, uid, idx=None):
         """A player leaves a seat; the host can also remove someone (idx)."""
-        if s.phase != "lobby":
+        if s.phase != "lobby" or s.starting:
             return
         i = s.seat_of(uid) if idx is None else idx
         if not isinstance(i, int) or not 0 <= i < len(s.seats) or s.seats[i] is None or s.seats[i].bot:
@@ -481,15 +485,43 @@ class Room:
         s.sync()
 
     def start(s, uid):
-        if uid != s.host_uid or s.phase != "lobby" or not s.humans():
+        if uid != s.host_uid or s.phase != "lobby" or not s.humans() or s.starting:
             return
+        if s.bet:
+            hs = [(i, x) for i, x in enumerate(s.seats) if x and not x.bot]
+            if not (any(i % 2 == 0 for i, _ in hs) and any(i % 2 == 1 for i, _ in hs)):
+                return s.emit({"t": "toast", "text": "Bet table: both teams need a real player"})
+            if any(not x.verified for _, x in hs):
+                return s.emit({"t": "toast", "text": "Bets need Telegram login"})
+            s.starting = True
+            asyncio.ensure_future(s._start_bet())
+            return
+        s._begin()
+
+    async def _start_bet(s):
+        try:
+            ids = [x.uid for x in s.humans()]
+            charge = CFG.get("charge")
+            failed = await charge(ids, s.bet) if charge else ids
+            if failed or s.phase != "lobby":
+                names = ", ".join(x.name for x in s.humans() if x.uid in failed)
+                return s.emit({"t": "toast", "text": "%s: not enough balance for the %d bet" % (names or "Someone", s.bet)})
+            s.paid = ids
+            s._begin()
+        except Exception as e:
+            log.warning("[carrom bet] %s: %s", type(e).__name__, e)
+            s.emit({"t": "toast", "text": "Could not start the bet game"})
+        finally:
+            s.starting = False
+
+    def _begin(s):
         names = [n for n in BOT_NAMES if n not in [x.name for x in s.humans()]]
         random.shuffle(names)
         for i, x in enumerate(s.seats):
             if x is None:
                 s.seats[i] = Seat(None, names.pop() if names else "Bot%d" % i, bot=True, diff=s.diff,
                                   verified=False)
-        s.phase, s.result, s.rmsg = "play", None, None
+        s.phase, s.result, s.rmsg, s.combo = "play", None, None, 0
         s.new_round(0)
         s.emit({"t": "ev", "k": "start"})
         s.begin_turn()
@@ -510,6 +542,7 @@ class Room:
             if x is not None and x.bot:
                 s.seats[i] = None
         s.phase, s.result, s.rmsg, s.busy = "lobby", None, None, False
+        s.paid, s.starting, s.combo = [], False, 0
         s.gen += 1
         s.sync()
 
@@ -568,6 +601,8 @@ class Room:
             return
         ang = min(-0.1, max(-math.pi + 0.1, ang)) if math.sin(ang) > -0.1 else ang
         s.seats[idx].afk = 0
+        if abs(free_pos(s.coins, s.sides()[idx], pos) - min(1.0, max(0.0, pos))) > 1e-9:
+            s.err(ws, "Moved to a free spot")
         asyncio.ensure_future(s._do_shot(idx, pos, ang, min(1.0, max(0.05, pw))))
 
     async def _do_shot(s, idx, pos, ang, pw):
@@ -634,7 +669,10 @@ class Room:
                     s._return(0)
                     s.q = None
             cont = cont or bool(own)
+        s.combo = s.combo + 1 if (cont and not sin) else 0
         s.emit({"t": "ev", "k": "foul" if sin else ("pocket" if pk else "miss"), "by": idx})
+        if s.combo >= 2:
+            s.emit({"t": "ev", "k": "combo", "n": s.combo, "by": idx})
         # single round: the first team to clear all 9 coins wins (queen must be covered)
         for tm in (t, 1 - t):
             if len(s.down[tm]) >= 9:
@@ -658,7 +696,7 @@ class Room:
             def info(x):
                 return {"uid": x.uid, "name": x.name, "verified": x.verified, "bot": x.bot}
             summary = {"chat_id": s.chat_id, "code": s.code, "mode": s.mode, "winner": win,
-                       "left": s.left(), "reason": reason,
+                       "left": s.left(), "reason": reason, "bet": s.bet, "paid": list(s.paid),
                        "teams": [[info(x) for i, x in enumerate(s.seats) if x and i % 2 == k] for k in (0, 1)]}
             asyncio.ensure_future(_run(cb, summary))
 
@@ -829,3 +867,36 @@ async def cleanup_loop():
             idle = now - r.touched
             if (not r.humans_online() and idle > 900) or idle > 4 * 3600 or (r.phase == "lobby" and idle > 1800):
                 ROOMS.pop(code, None)
+                if r.paid and r.phase == "play" and CFG.get("refund"):    # abandoned bet table: give the bets back
+                    await _run(CFG["refund"], list(r.paid), r.bet)
+
+
+def compute_payouts(s, free_coins=500, win_xp=100, lose_xp=50, fee_pct=10):
+    """Who gets what when a match ends. `s` is the summary dict passed to on_finish.
+    Free table : every winning human gets `free_coins`, losers 0.
+    Bet table  : pot = bet x humans, fee_pct% goes to Elara, the rest is split between winning humans.
+    XP         : winners win_xp, losing humans lose_xp. Only verified Telegram players are paid."""
+    def human(p):
+        return not p["bot"] and p["verified"] and p["uid"] and p["uid"] > 0
+    win = s["winner"]
+    winners = [p for p in s["teams"][win] if human(p)]
+    losers = [p for p in s["teams"][1 - win] if human(p)]
+    xp = {p["uid"]: win_xp for p in winners}
+    xp.update({p["uid"]: lose_xp for p in losers})
+    coins, fee, pot, prize = {}, 0, 0, 0
+    if s.get("bet"):
+        paid = list(s.get("paid") or [])
+        pot = s["bet"] * len(paid)
+        wp = [p for p in winners if p["uid"] in paid]
+        if wp:
+            fee = pot * fee_pct // 100
+            prize = pot - fee
+            share, rem = divmod(prize, len(wp))
+            for i, p in enumerate(wp):
+                coins[p["uid"]] = share + (rem if i == 0 else 0)
+        else:                                   # nobody to pay: hand the bets back
+            for u in paid:
+                coins[u] = s["bet"]
+    else:
+        coins = {p["uid"]: free_coins for p in winners}
+    return {"coins": coins, "xp": xp, "fee": fee, "pot": pot, "prize": prize, "winners": winners, "losers": losers}
