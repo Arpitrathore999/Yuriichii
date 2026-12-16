@@ -107,7 +107,7 @@ async def on_finish(s: dict):
         f"⚪ {_who(w)}{_rate(w, s['rated'])}\n"
         f"⚫ {_who(b)}{_rate(b, s['rated'])}\n\n"
         f"{head} by <b>{how}</b> after {(s['plies'] + 1) // 2} moves.\n"
-        f"⏱ {s['mins']} min · {'Rated' if s['rated'] else 'Casual'}\n\n"
+        f"⏱ {s['mins']}+{s.get('inc', 0)} · {'Rated' if s['rated'] else 'Casual'}\n\n"
         "Send /chess to play again."
     )
     targets = [s["chat_id"]] if s.get("chat_id") else [
