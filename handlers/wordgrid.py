@@ -17,6 +17,7 @@ from core.wordgrid_engine import (
     ELARA_BOT_ID, HINT_COST, WordGridGame, _make_grid, _pick_words,
     _render_grid_image, check_guess, create_game, get_game, remove_game,
     save_game, load_games, delete_saved_game,
+    build_board, recent_words, remember_words,
 )
 from database.mongo import db, users as users_collection
 
@@ -170,10 +171,10 @@ async def _watch_game(chat_id):
                 return
         elif game.state == "playing":
             idle = (now - game.last_activity).total_seconds()
-            if idle >= 1800:
+            if idle >= 600:      # 10 min no guess -> game ends
                 await _end_inactive(game)
                 return
-            if idle >= 600 and not game.auto_hint_sent:
+            if idle >= 300 and not game.auto_hint_sent:      # 5 min no guess -> hint
                 await _send_hint(game, automatic=True)
                 game.auto_hint_sent = True
                 await save_game(game)
@@ -194,8 +195,15 @@ async def _start_wager_game(game):
         remove_game(game.chat_id)
         await delete_saved_game(game.chat_id)
         return
-    game.words = _pick_words(game.hard)
-    game.grid, game.placements = _make_grid(game.words, game.hard)
+    try:
+        game.words, game.grid, game.placements = build_board(game.hard, await recent_words())
+    except Exception as exc:
+        print(f"[WORDGRID] board build failed: {exc}", flush=True)
+        await _refund_players(game)
+        remove_game(game.chat_id)
+        await delete_saved_game(game.chat_id)
+        return
+    await remember_words(game.words)
     game.state = "playing"
     game.started_at = datetime.now(timezone.utc)
     game.last_activity = game.started_at
@@ -257,7 +265,7 @@ async def _end_inactive(game):
     try:
         await app.send_message(
             game.chat_id,
-            "⌛ <b>WORDGRID ENDED</b>\nNo valid word was found for 30 minutes."
+            "⌛ <b>WORDGRID ENDED</b>\nNo valid word was found for 10 minutes."
             + ("\n💸 Entry fees have been refunded." if refunded else ""),
             parse_mode=ParseMode.HTML)
     except Exception:
@@ -400,8 +408,13 @@ async def free_game(_, message: Message):
     hard = message.command[0] == "new_hard"
     game = create_game(message.chat.id, mode="free", hard=hard,
                        starter_id=message.from_user.id, starter_name=_name(message.from_user))
-    game.words = _pick_words(hard)
-    game.grid, game.placements = _make_grid(game.words, hard)
+    try:
+        game.words, game.grid, game.placements = build_board(hard, await recent_words())
+    except Exception as exc:
+        remove_game(message.chat.id)
+        print(f"[WORDGRID] board build failed: {exc}", flush=True)
+        return await message.reply("❌ Board nahi ban paya, dobara try karo.")
+    await remember_words(game.words)
     game.participants.add(message.from_user.id)
     sent = await app.send_photo(message.chat.id, io.BytesIO(_render_grid_image(game.grid, [], hard)),
                                 caption=_game_caption(game), parse_mode=ParseMode.HTML,
@@ -690,10 +703,10 @@ async def gridhelp(_, message: Message):
         "<code>/gridstats</code> — Your personal stats\n"
         "<code>/gridhelp</code> — Show this help\n\n"
         "<b>Rules</b>\n"
-        "• Find all 10 hidden words by sending the exact word in the group.\n"
+        "• Find all hidden words (14 normal / 15 hard) by sending the exact word in the group.\n"
         "• First / middle / last word scoring: Normal 3 / 2 / 4; Hard 4 / 3 / 6.\n"
         "• Wager lobby stays open for 2 minutes. Entry is charged only after DM confirmation.\n"
         "• Wager winner receives 90% of the pool; Elara receives 10% tax.\n"
         "• Equal top scores split the prize equally.\n"
-        "• 10 minutes idle: automatic hint. 30 minutes idle: round ends.",
+        "• 5 minutes idle: automatic hint. 10 minutes idle: round ends.",
         parse_mode=ParseMode.HTML)
