@@ -89,10 +89,10 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 .me{display:flex;align-items:center;gap:12px;padding:2px 16px 0}
 .me .av{width:56px;height:56px}
 .me .np{margin:0;text-align:left;padding:3px 14px 5px;max-width:230px}
-.hand{display:flex;overflow-x:auto;padding:38px 14px 18px;scrollbar-width:none;touch-action:pan-x;min-height:150px}
+.hand{display:flex;overflow-x:auto;padding:38px 14px 18px;scrollbar-width:none;touch-action:pan-x;min-height:172px}
 .hand::-webkit-scrollbar{display:none}
 .hand .card:first-child{margin-left:auto}.hand .card:last-child{margin-right:auto}
-.hand .card{--w:64px;flex:none;transform:translateY(var(--dy,0)) rotate(var(--rot,0deg));transition:transform .16s,filter .2s;touch-action:none}
+.hand .card{--w:var(--hw,64px);flex:none;transform:translateY(var(--dy,0)) rotate(var(--rot,0deg));transition:transform .16s,filter .2s;touch-action:none}
 .hand.mine .card{filter:brightness(.62) saturate(.85)}
 .hand.mine .card.ok{filter:none;transform:translateY(calc(var(--dy,0px) - 14px)) rotate(var(--rot,0deg))}
 .hand.mine .card.sel{transform:translateY(calc(var(--dy,0px) - 40px)) scale(1.1);z-index:8;filter:none;box-shadow:0 0 0 3px #ffe56b,0 10px 24px rgba(0,0,0,.5)}
@@ -132,6 +132,19 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 @keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}}
 @media (max-height:640px){.hand{min-height:128px;padding-top:30px}.opp .av{width:54px;height:54px}.center{gap:8px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.chatb{position:relative}
+.cdot{position:absolute;top:-9px;right:-9px;min-width:25px;height:25px;border-radius:13px;background:#ff2b2b;color:#fff;font:800 13px/25px var(--disp);text-align:center;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.5);letter-spacing:0;animation:cpop .35s cubic-bezier(.3,1.6,.5,1),cbeat 1.3s .4s infinite}
+@keyframes cpop{from{transform:scale(0)}}@keyframes cbeat{50%{transform:scale(1.18)}}
+.toast.chat{pointer-events:auto;display:flex;gap:9px;align-items:center;text-align:left;cursor:pointer;color:inherit;font-family:inherit}
+.toast.chat i{width:11px;height:11px;border-radius:50%;background:#ff2b2b;flex:none;box-shadow:0 0 8px #ff2b2b}
+.card::after{content:"";position:absolute;inset:0;background:linear-gradient(135deg,rgba(255,255,255,.3) 0,rgba(255,255,255,0) 42%,rgba(0,0,0,.12) 100%);pointer-events:none;z-index:3}
+#topW{position:relative;width:104px;height:156px}
+#topW .under{position:absolute;left:0;top:0;filter:brightness(.82)}
+.table{transition:background .5s}
+.banner{position:fixed;left:50%;top:40%;z-index:70;pointer-events:none;font:800 56px/1 var(--disp);font-style:italic;color:#fff;text-shadow:0 4px 0 rgba(0,0,0,.35),0 0 26px currentColor;animation:ban 1s ease-out forwards;white-space:nowrap}
+@keyframes ban{0%{transform:translate(-50%,-50%) scale(.3) rotate(-8deg);opacity:0}20%{transform:translate(-50%,-50%) scale(1.15) rotate(-4deg);opacity:1}70%{opacity:1}100%{transform:translate(-50%,-90%) scale(1);opacity:0}}
+.conf{position:fixed;top:-20px;width:10px;height:16px;z-index:75;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translate3d(var(--dx),112vh,0) rotate(720deg)}}
 </style>
 </head>
 <body>
@@ -168,7 +181,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
       <div class="piles"><div id="deckW"><div class="card back big" id="deck"><span class="m">UNO</span></div><span class="n" id="dn"></span></div><div id="topW" style="min-width:104px;min-height:156px"></div></div>
       <div class="hint" id="hint"></div>
     </div>
-    <div class="side"><button class="unob locked" id="unoB"><span>UNO</span><small>LOCKED</small></button><button class="chatb" id="chatB"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>CHAT</button></div>
+    <div class="side"><button class="unob locked" id="unoB"><span>UNO</span><small>LOCKED</small></button><button class="chatb" id="chatB"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>CHAT<span class="cdot hide" id="chatDot">0</span></button></div>
     <button class="pass hide" id="passB">Pass Turn</button>
   </div>
   <div class="me" id="me"></div>
@@ -254,7 +267,7 @@ function fly(src, c) {
 }
 
 /* ===== Multiplayer state ===== */
-let S = null, ws = null, HELLO = {uid: 0, bot: "", app: "uno"}, sel = -1, lastSrc = null, pendFly = null, pendDraw = null, chatOpen = false;
+let S = null, ws = null, HELLO = {uid: 0, bot: "", app: "uno"}, sel = -1, lastSrc = null, pendFly = null, pendDraw = null, chatOpen = false, chatSeen = 0, pile = [];
 const gid = (() => { try { let g = localStorage.getItem("uno_gid"); if (!g) { g = Math.random().toString(36).slice(2, 12); localStorage.setItem("uno_gid", g); } return g; } catch (e) { return Math.random().toString(36).slice(2, 12); } })();
 let roomCode = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("room") || "";
 const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
@@ -285,6 +298,14 @@ function show(game) { $("#lobby").classList.toggle("hide", game); $("#game").cla
 function onState(d) {
   const prev = S; S = d; roomCode = d.code; S.dl = Date.now() + d.left;
   if (sel >= S.hand.length) sel = -1;
+  if (!prev) chatSeen = d.chatN;
+  else {
+    const n = d.chatN - prev.chatN, fresh = n > 0 ? d.chat.slice(-n) : [];
+    chatSeen += fresh.filter(m => m.id === HELLO.uid).length;
+    if (chatOpen) chatSeen = d.chatN;
+    else { const o = fresh.filter(m => m.id !== HELLO.uid); if (o.length) { SFX.turn(); toastChat(o[o.length - 1]); } }
+  }
+  if (d.phase === "play" && (!prev || prev.phase !== "play")) pile = [];
   if (d.phase === "lobby") { show(false); renderLobby(); if (prev && prev.phase === "over") closeM(); }
   else { show(true); render(); }
   if (d.phase === "play" && d.me >= 0 && d.turn === d.me && (!prev || prev.phase !== "play" || prev.turn !== d.turn)) SFX.turn();
@@ -292,17 +313,27 @@ function onState(d) {
   if (chatOpen) drawChat();
   runAnims();
 }
+const TINT = {red: "rgba(224,58,47,.32)", yellow: "rgba(246,177,0,.30)", green: "rgba(47,168,79,.34)", blue: "rgba(43,108,212,.34)"};
+function toastChat(m) {
+  document.querySelectorAll(".toast").forEach(e => e.remove());
+  const e = document.createElement("button"); e.className = "toast chat"; e.innerHTML = '<i></i><span><b>' + esc(m.n) + '</b>: ' + esc(m.t) + '</span>';
+  e.onclick = () => { e.remove(); $("#chatB").click(); }; document.body.appendChild(e); setTimeout(() => e.remove(), 3400);
+}
+function banner(t, color) { const b = document.createElement("div"); b.className = "banner"; b.textContent = t; b.style.color = color || "#fff"; document.body.appendChild(b); setTimeout(() => b.remove(), 1050); }
+function confetti() { const cs = ["#e03a2f", "#f6b100", "#2fa84f", "#2b6cd4", "#fff"]; for (let i = 0; i < 70; i++) { const c = document.createElement("i"); c.className = "conf"; c.style.cssText = "left:" + Math.random() * 100 + "vw;background:" + cs[i % 5] + ";--dx:" + (Math.random() * 160 - 80) + "px;animation-duration:" + (1.8 + Math.random() * 1.6) + "s;animation-delay:" + Math.random() * .6 + "s"; document.body.appendChild(c); setTimeout(() => c.remove(), 4200); } }
+function updateDot() { const n = Math.max(0, S.chatN - chatSeen), d = $("#chatDot"); if (!d) return; d.classList.toggle("hide", !n); d.textContent = n > 9 ? "9+" : n; }
 function onEv(d) {
   const nm = i => (S && S.players[i]) ? S.players[i].name : "Player";
   if (d.k === "start") { SFX.deal(); sel = -1; }
   else if (d.k === "play") {
-    const c = d.card; pendFly = {p: d.p, card: c};
+    const c = d.card; pendFly = {p: d.p, card: c}; pile.push({c, r: Math.random() * 36 - 18}); if (pile.length > 4) pile.shift();
+    if (c.v === "skip") banner("SKIP", "#ffd21f"); else if (c.v === "rev") banner("REVERSE", "#7dd3ff"); else if (c.v === "+2" || c.v === "+4") banner(c.v === "+2" ? "+2" : "+4", "#ff7a6e");
     if (c.v === "skip") SFX.skip(); else if (c.v === "rev") SFX.rev(); else if (c.v === "+2" || c.v === "+4") SFX.plus(); else if (c.c === "wild") SFX.wild(); else SFX.play();
     haptic(c.c === "wild" ? "medium" : "light");
   }
   else if (d.k === "draw") { SFX.draw(); pendDraw = {p: d.p, n: d.n}; }
   else if (d.k === "pend") { SFX.plus(); toast(nm(d.p) + " draws " + d.n); pendDraw = {p: d.p, n: d.n}; }
-  else if (d.k === "uno") { SFX.uno(); toast(nm(d.p) + " says UNO!"); haptic("light"); }
+  else if (d.k === "uno") { banner("UNO!", "#ff4d4d"); SFX.uno(); toast(nm(d.p) + " says UNO!"); haptic("light"); }
   else if (d.k === "catch") { SFX.plus(); haptic("heavy"); toast(nm(d.by) + " caught " + nm(d.v) + "! +2"); }
   else if (d.k === "false") { SFX.err(); if (S && d.p === S.me) { toast(d.msg || "False alarm! +1 card"); flashBad(); } }
   else if (d.k === "timeout") { if (S && d.p === S.me) { SFX.err(); toast("Time out! Strike " + d.s + "/3"); } else toast(nm(d.p) + " timed out"); }
@@ -371,18 +402,22 @@ function render() {
     const p = S.players[i], a = S.turn === i && S.phase === "play" && !p.rank && !p.gone;
     return '<div class="opp ' + pos[k] + '" data-p="' + i + '"><div class="av ' + (a ? "act" : "") + (p.rank || p.gone ? " out" : "") + '" style="' + avStyle(i, p) + '">' + (p.ph ? "" : ini(p.name)) + '<span class="cnt">' + (p.rank ? "#" + p.rank : p.gone ? "left" : "▤ " + p.n) + '</span></div><div class="np ' + (a ? "act" : "") + '"><b>' + (a ? "★ " : "") + esc(p.name) + (p.bot ? " 🤖" : "") + '</b><small>' + (p.uno && !p.rank ? "UNO!" : p.vuln ? "NO UNO!" : a ? (p.bot ? "THINKING…" : "PLAYING…") : p.rank ? "FINISHED" : p.gone ? "LEFT" : p.on ? "WAITING" : "OFFLINE") + '</small><div class="bar ' + (a ? "cur" : "") + '"><i></i></div></div></div>';
   }).join("");
-  $("#topW").innerHTML = cardH(S.top, "big" + (pendFly ? " land" : "")).replace('class="card', 'id="top" class="card');
+  if (!pile.length || pile[pile.length - 1].c.c !== S.top.c || pile[pile.length - 1].c.v !== S.top.v) pile = [{c: S.top, r: 0}];
+  const under = pile.slice(0, -1).map(x => cardH(x.c, "big under", 'style="transform:rotate(' + x.r.toFixed(1) + 'deg)"')).join("");
+  $("#topW").innerHTML = under + cardH(S.top, "big" + (pendFly ? " land" : ""), 'style="transform:rotate(' + pile[pile.length - 1].r.toFixed(1) + 'deg)"').replace('class="card', 'id="top" class="card');
+  $("#table").style.background = "radial-gradient(circle at 50% 58%," + (TINT[S.color] || "transparent") + " 0%,transparent 64%)";
   $("#cdot").style.cssText = "background:" + HEX[S.color] + ";color:" + HEX[S.color];
   $("#orbit").classList.toggle("rev", S.dir < 0);
   $("#dn").textContent = S.deckN;
   $("#specB").lastChild.textContent = S.specs;
   $("#me").innerHTML = '<div class="av ' + (mine ? "act" : "") + '" style="' + avStyle(v, me) + '">' + (me.ph ? "" : ini(me.name)) + '</div><div class="np ' + (mine ? "act" : "") + '"><b>' + (mine ? "★ " : "") + (isP ? (me.name === "You" ? "You" : "You (" + esc(me.name) + ")") : esc(me.name) + " · watching") + '</b><small>' + (me.rank ? "FINISHED #" + me.rank : mine ? "YOUR TURN!" : "WAITING") + '</small><div class="bar ' + (mine ? "cur" : "") + '"><i></i></div></div>';
-  const h = $("#hand"), hn = S.hand.length, avail = h.clientWidth - 28, step = hn > 1 ? Math.max(20, Math.min(46, (avail - 64) / (hn - 1))) : 0, mid = (hn - 1) / 2, rot = Math.min(4, 30 / Math.max(hn, 1));
-  h.className = "hand" + (mine ? " mine" : "");
+  const h = $("#hand"), hn = S.hand.length, avail = h.clientWidth - 28, cw = hn <= 6 ? 76 : hn <= 10 ? 68 : hn <= 16 ? 62 : 56, step = hn > 1 ? Math.max(18, Math.min(cw * .72, (avail - cw) / (hn - 1))) : 0, mid = (hn - 1) / 2, rot = Math.min(4, 30 / Math.max(hn, 1));
+  h.className = "hand" + (mine ? " mine" : ""); h.style.setProperty("--hw", cw + "px");
   h.innerHTML = S.hand.map((c, i) => {
     const ok = mine && playableC(c) && (!S.drawn || i === hn - 1);
-    return cardH(c, (ok ? "ok" : "") + (sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (i ? step - 64 : 0) + 'px;--rot:' + ((i - mid) * rot).toFixed(1) + 'deg;--dy:' + (Math.pow(i - mid, 2) * (hn > 8 ? .25 : .8)).toFixed(1) + 'px;z-index:' + i + '"');
+    return cardH(c, (ok ? "ok" : "") + (sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (i ? step - cw : 0) + 'px;--rot:' + ((i - mid) * rot).toFixed(1) + 'deg;--dy:' + (Math.pow(i - mid, 2) * (hn > 8 ? .25 : .8)).toFixed(1) + 'px;z-index:' + i + '"');
   }).join("");
+  updateDot();
   const st = unoState(), ub = $("#unoB");
   ub.className = "unob " + st; ub.innerHTML = st === "call" ? "<span>CALL UNO</span>" : st === "catch" ? "<span>CATCH</span>" : st === "called" ? "<span>UNO</span><small>CALLED</small>" : "<span>UNO</span><small>LOCKED</small>";
   $("#passB").classList.toggle("hide", !(mine && S.drawn && S.pend === 0));
@@ -447,6 +482,7 @@ $("#specB").onclick = () => {
 };
 function drawChat() {
   const m = $("#ms"); if (!m || !S) return;
+  chatSeen = S.chatN; updateDot();
   m.innerHTML = S.chat.map(x => '<div class="msg ' + (x.id === HELLO.uid ? "me2" : "") + '"><em>' + esc(x.n) + '</em>' + esc(x.t) + '</div>').join(""); m.scrollTop = 1e6;
 }
 $("#chatB").onclick = () => {
@@ -456,6 +492,7 @@ $("#chatB").onclick = () => {
   $("#cs").onclick = go; $("#ci").onkeydown = e => { if (e.key === "Enter") go(); };
 };
 function showResults() {
+  if (S.me >= 0 && S.players[S.me] && S.players[S.me].rank === 1) { confetti(); haptic("heavy"); }
   const med = ["🥇", "🥈", "🥉", "4️⃣"], r = S.results || [], me = S.players[S.me], host = !!(me && me.host);
   openM('<div class="mh"><div class="mic">🏆</div><div><h2>FINAL RANKING</h2><small>' + (S.rewards ? "REWARDS SENT TO THE CHAT" : "NO REWARDS THIS GAME") + '</small></div></div><div class="sc" style="gap:8px">' + r.map((p, k) => '<div class="rank"><div class="n">' + (p.gone ? "–" : med[k] || (k + 1)) + '</div><b>' + esc(p.name) + (p.bot ? " 🤖" : "") + '</b>' + (p.id === HELLO.uid ? '<span class="you">You</span>' : "") + '</div>').join("") + '</div>' + (S.rewards ? "" : '<p style="margin:0;color:var(--mute);font-size:12.5px;text-align:center;font-weight:500">Rewards need 2 or more real players.</p>') + '<div style="display:flex;gap:10px"><button class="go" id="ag"' + (host ? "" : " disabled") + '>' + (host ? "Play again" : "Waiting for host…") + '</button><button class="sq" id="lb" style="width:56px;height:56px;border-radius:17px" aria-label="Leave">⇥</button></div>', true);
   $("#ag").onclick = () => send({t: "again"}); $("#lb").onclick = closeApp;
