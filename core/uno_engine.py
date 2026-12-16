@@ -107,7 +107,7 @@ class Room:
         s.code, s.chat_id, s.host_uid = code, chat_id, host_uid
         s.players, s.specs = [], {}
         s.phase, s.gen, s.touched = "lobby", 0, time.time()
-        s.log, s.chat = [], []
+        s.log, s.chat, s.chatn = [], [], 0
         s.reset_game()
 
     def reset_game(s):
@@ -163,7 +163,7 @@ class Room:
             "hand": s.players[me].hand if 0 <= me < len(s.players) else [],
             "top": s.disc[-1] if s.disc else None, "color": s.color, "dir": s.dir, "pend": s.pend, "pt": s.pt,
             "turn": s.turn, "left": max(0, int((s.deadline - now) * 1000)) if s.phase == "play" else 0,
-            "TL": TURN_SEC * 1000, "drawn": s.drawn, "deckN": len(s.dk), "log": s.log[-60:], "chat": s.chat[-40:],
+            "TL": TURN_SEC * 1000, "drawn": s.drawn, "deckN": len(s.dk), "log": s.log[-60:], "chat": s.chat[-40:], "chatN": s.chatn,
             "specs": len(s.specs), "results": s.results, "rewards": s.rewards,
         }
 
@@ -503,6 +503,7 @@ class Room:
             return
         i = s.idx(uid)
         name = s.players[i].name if i >= 0 else "Spectator"
+        s.chatn += 1
         s.chat.append({"n": name, "t": text, "id": uid})
         del s.chat[:-60]
         s.sync()

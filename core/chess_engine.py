@@ -369,11 +369,11 @@ class Room:
     def __init__(s, code, chat_id, host_uid):
         s.code, s.chat_id, s.host_uid = code, chat_id, host_uid
         s.phase = "setup"  # setup -> wait -> play -> over
-        s.contract = {"mins": 15, "color": "white", "rated": True}
+        s.contract = {"mins": 15, "inc": 0, "color": "white", "rated": True}
         s.host_color = "w"
         s.seats = {"w": None, "b": None}
         s.specs = {}
-        s.chat, s.touched, s.gen = [], time.time(), 0
+        s.chat, s.touched, s.gen, s.chatn = [], time.time(), 0, 0
         s.rematch = set()
         s.reset_game()
 
@@ -404,13 +404,20 @@ class Room:
 
     def err(s, ws, msg):
         _push(ws, {"t": "err", "msg": msg})
+        s.resync(ws)
+
+    def resync(s, ws):
+        for w, c in s.broadcast_targets():
+            if w is ws:
+                uid = s.seats[c].uid if c in "wb" and s.seats.get(c) else s.specs.get(ws, {}).get("uid")
+                _push(ws, s.snapshot(ws, c, uid))
 
     def humans_online(s):
         return bool(s.specs) or any(x and x.ws is not None and not x.ws.closed for x in s.seats.values())
 
     def clock_now(s, c):
         ms = s.clocks[c]
-        if s.phase == "play" and s.plies >= 2 and s.pos.turn == c:
+        if s.phase == "play" and s.pos.turn == c:
             ms -= (time.time() - s.turn_at) * 1000
         return max(0, int(ms))
 
@@ -436,10 +443,10 @@ class Room:
             "white": pl("w"), "black": pl("b"), "board": "".join(s.pos.b), "turn": s.pos.turn,
             "last": s.last, "check": chk, "legal": legal_map, "moves": s.sans,
             "clock": {"w": s.clock_now("w"), "b": s.clock_now("b"),
-                      "run": s.pos.turn if (s.phase == "play" and s.plies >= 2) else None},
+                      "run": s.pos.turn if s.phase == "play" else None},
             "plies": s.plies, "result": s.result, "draw": s.draw_offer,
             "specs": [{"n": v["name"]} for v in list(s.specs.values())[:40]], "nspecs": len(s.specs),
-            "chat": s.chat[-60:], "rematch": sorted(s.rematch),
+            "chat": s.chat[-60:], "chatN": s.chatn, "rematch": sorted(s.rematch),
         }
 
     def sync(s):
@@ -456,7 +463,12 @@ class Room:
         except Exception:
             mins = 15
         color = d.get("color") if d.get("color") in ("white", "black", "random") else "white"
-        s.contract = {"mins": max(1, min(60, mins)), "color": color, "rated": bool(d.get("rated", True))}
+        try:
+            inc = int(d.get("inc", 0))
+        except Exception:
+            inc = 0
+        s.contract = {"mins": max(1, min(60, mins)), "inc": max(0, min(30, inc)), "color": color,
+                      "rated": bool(d.get("rated", True))}
         s.host_color = random.choice("wb") if color == "random" else ("w" if color == "white" else "b")
         s.reset_game()
         s.phase = "wait"
@@ -508,7 +520,8 @@ class Room:
     def schedule(s):
         s.gen += 1
         g = s.gen
-        delay = 60.0 if s.plies < 2 else s.clock_now(s.pos.turn) / 1000.0 + 0.05
+        rem = s.clock_now(s.pos.turn) / 1000.0
+        delay = (min(rem, 90.0) if s.plies < 2 else rem) + 0.05
         asyncio.get_running_loop().call_later(delay, s._timeout, g)
 
     def _timeout(s, g):
@@ -548,11 +561,11 @@ class Room:
         if m is None:
             m = cand[0]
         now = time.time()
-        if s.plies >= 2:
-            s.clocks[c] -= (now - s.turn_at) * 1000
-            if s.clocks[c] <= 0:
-                s.clocks[c] = 0
-                return s._timeout_force(c)
+        s.clocks[c] -= (now - s.turn_at) * 1000
+        if s.clocks[c] <= 0:
+            s.clocks[c] = 0
+            return s._timeout_force(c)
+        s.clocks[c] += s.contract.get("inc", 0) * 1000
         mover_piece, cap = s.pos.b[m[0]], s.pos.b[m[1]] != "." or m[3] == 2
         txt = san(s.pos, m, ms)
         s.pos = make(s.pos, m)
@@ -577,8 +590,9 @@ class Room:
         s.sync()
 
     def _timeout_force(self, c):
-        o = "b" if c == "w" else "w"
-        self.finish(o, "timeout")
+        if self.plies < 2:
+            return self.finish(None, "aborted")
+        self.finish("b" if c == "w" else "w", "timeout")
 
     def resign(s, uid):
         c = s.seat_of(uid)
@@ -649,6 +663,7 @@ class Room:
                         "before": before[c], "after": before[c] + delta[c]} if x else None
             summary = {"chat_id": s.chat_id, "white": info(w, "w"), "black": info(b, "b"), "winner": winner,
                        "reason": reason, "plies": s.plies, "rated": bool(rated), "mins": s.contract["mins"],
+                       "inc": s.contract.get("inc", 0),
                        "code": s.code}
             asyncio.ensure_future(_run(cb, summary))
 
@@ -667,6 +682,7 @@ class Room:
             pass
         c = s.seat_of(uid)
         name = s.seats[c].name if c else s.specs.get(ws, {}).get("name", "Guest")
+        s.chatn += 1
         s.chat.append({"n": name, "t": text, "id": uid, "r": c or "s"})
         del s.chat[:-80]
         s.emit({"t": "ev", "k": "chat", "id": uid})
