@@ -87,8 +87,8 @@ input[type=range]:disabled::-webkit-slider-thumb{filter:grayscale(.6) brightness
 "use strict";
 // ======================= PHYSICS (mirror of core/carrom_engine.py simulate) =======================
 //<PHYS>
-const W=700,C=350,RC=16,RS=22,PR=30,DT=1/120,FR=0.992,STOP2=36,E_COIN=0.92,E_WALL=0.72,VMAX=1600,BASE_Y=600,BASE_X0=130,BASE_X1=570;
-const POCKETS=[[17,17],[683,17],[17,683],[683,683]],PK2=PR*PR;
+const W=700,C=350,RC=16,RS=22,PR=33,DT=1/120,FR=0.992,STOP2=36,E_COIN=0.92,E_WALL=0.72,VMAX=1600,BASE_Y=600,BASE_X0=130,BASE_X1=570;
+const POCKETS=[[36,36],[664,36],[36,664],[664,664]],PK2=PR*PR;
 function stepSim(bs){
   let hit=0,pock=0;
   for(const b of bs){if(b[6]){let vx=b[2],vy=b[3];if(vx!==0||vy!==0){b[0]+=vx*DT;b[1]+=vy*DT;vx*=FR;vy*=FR;if(vx*vx+vy*vy<STOP2){vx=0;vy=0}b[2]=vx;b[3]=vy}}}
@@ -305,7 +305,7 @@ function board(){
   spaced("ELARA BOT",C,W-34,7);spaced("ELARA BOT",C,34,7);
   ctx.save();ctx.translate(34,C);ctx.rotate(-Math.PI/2);spaced("ELARA BOT",0,0,7);ctx.restore();
   ctx.save();ctx.translate(W-34,C);ctx.rotate(Math.PI/2);spaced("ELARA BOT",0,0,7);ctx.restore();
-  for(const p of POCKETS){const x=p[0]<C?36:W-36,y=p[1]<C?36:W-36,rg=ctx.createRadialGradient(x-6,y-6,4,x,y,40);rg.addColorStop(0,"#2b2b32");rg.addColorStop(.55,"#0c0c10");rg.addColorStop(1,"#000");
+  for(const p of POCKETS){const x=p[0],y=p[1],rg=ctx.createRadialGradient(x-6,y-6,4,x,y,40);rg.addColorStop(0,"#2b2b32");rg.addColorStop(.55,"#0c0c10");rg.addColorStop(1,"#000");
     ctx.beginPath();ctx.arc(x,y,39,0,7);ctx.fillStyle=rg;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#5a3a22";ctx.stroke()}
 }
 function draw(){
