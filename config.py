@@ -9,6 +9,14 @@ API_HASH = os.getenv("API_HASH", "")
 MONGO_URI = os.getenv("MONGO_URI", "")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+# ── AI media features (vision / voice / image generation) ──
+GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.8-flash")          # text + image + audio understanding
+GEMINI_TTS_MODEL = os.getenv("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts")
+GEMINI_VOICE = os.getenv("GEMINI_VOICE", "Kore")
+CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "")                         # Cloudflare Workers AI (image generation)
+CF_API_TOKEN = os.getenv("CF_API_TOKEN", "")
+CF_IMAGE_MODEL = os.getenv("CF_IMAGE_MODEL", "@cf/black-forest-labs/flux-1-schnell")
 OWNER_ID = int(os.getenv("OWNER_ID", "8791251843"))
 
 BOT_NAME = os.getenv("BOT_NAME", "Elara")
