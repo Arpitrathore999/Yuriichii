@@ -18,6 +18,10 @@ def ai_history():
     return db["ai_history"] if db is not None else None
 
 
+def ai_memory():
+    return db["ai_memory"] if db is not None else None
+
+
 def relationships():
     return db["relationships"] if db is not None else None
 
