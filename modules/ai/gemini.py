@@ -1,4 +1,5 @@
-"""Thin async Gemini REST client (aiohttp): vision, audio transcription, text-to-speech."""
+"""Thin async Gemini REST client (aiohttp): chat, vision, audio transcription, text-to-speech, image generation."""
+import asyncio
 import base64
 import re
 
@@ -23,7 +24,7 @@ async def _post(model: str, body: dict) -> dict:
     if not config.GEMINI_API_KEY:
         raise GeminiError("GEMINI_API_KEY is not configured")
     if _session is None or _session.closed:
-        _session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=90))
+        _session = aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=120))
     async with _session.post(
         f"{_BASE}/{model}:generateContent",
         json=body,
@@ -55,12 +56,31 @@ def _b64(raw: bytes) -> str:
     return base64.b64encode(raw).decode()
 
 
-async def generate_with_image(system: str, history: list[dict], prompt: str,
-                              image: bytes, mime: str = "image/jpeg") -> str:
+def _history_contents(history: list[dict]) -> list[dict]:
+    """Mongo history -> Gemini contents (must start with a user turn)."""
     contents = [
         {"role": "model" if h["role"] == "assistant" else "user", "parts": [{"text": h["content"]}]}
         for h in history
     ]
+    while contents and contents[0]["role"] == "model":
+        contents.pop(0)
+    return contents
+
+
+async def generate_text(system: str, history: list[dict], prompt: str, max_tokens: int = 2048) -> str:
+    contents = _history_contents(history)
+    contents.append({"role": "user", "parts": [{"text": prompt}]})
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": contents,
+        "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.8},
+    }
+    return _text(await _post(config.GEMINI_MODEL, body))
+
+
+async def generate_with_image(system: str, history: list[dict], prompt: str,
+                              image: bytes, mime: str = "image/jpeg") -> str:
+    contents = _history_contents(history)
     contents.append({
         "role": "user",
         "parts": [{"inlineData": {"mimeType": mime, "data": _b64(image)}}, {"text": prompt}],
@@ -73,12 +93,23 @@ async def generate_with_image(system: str, history: list[dict], prompt: str,
     return _text(await _post(config.GEMINI_MODEL, body))
 
 
+def _audio_mime(mime: str | None) -> str:
+    m = (mime or "").lower().split(";")[0].strip()
+    if m in ("", "application/ogg", "audio/opus", "audio/x-opus+ogg", "audio/x-ogg"):
+        return "audio/ogg"
+    if m in ("audio/mp3", "audio/x-mpeg", "audio/mpeg3"):
+        return "audio/mpeg"
+    if m in ("audio/x-wav", "audio/wave"):
+        return "audio/wav"
+    return m
+
+
 async def transcribe(audio: bytes, mime: str = "audio/ogg") -> str:
     body = {
         "contents": [{
             "role": "user",
             "parts": [
-                {"inlineData": {"mimeType": mime, "data": _b64(audio)}},
+                {"inlineData": {"mimeType": _audio_mime(mime), "data": _b64(audio)}},
                 {"text": (
                     "Transcribe this audio exactly as spoken. Write Hindi/Urdu words in Roman letters "
                     "(Hinglish), keep English as is. Output ONLY the transcript. "
@@ -88,13 +119,25 @@ async def transcribe(audio: bytes, mime: str = "audio/ogg") -> str:
         }],
         "generationConfig": {"maxOutputTokens": 4096, "temperature": 0},
     }
-    return _text(await _post(config.GEMINI_MODEL, body))
+    last: Exception | None = None
+    for attempt in range(2):
+        try:
+            return _text(await _post(config.GEMINI_MODEL, body))
+        except GeminiError as e:
+            if "empty text response" in str(e):
+                return "NO_SPEECH"
+            last = e
+        except Exception as e:   # network hiccup etc.
+            last = e
+        if attempt == 0:
+            await asyncio.sleep(1.0)
+    raise last  # type: ignore[misc]
 
 
 async def tts(text: str) -> tuple[bytes, int]:
     """Return (raw 16-bit mono PCM, sample_rate)."""
     body = {
-        "contents": [{"parts": [{"text": f"Say in a warm, playful, natural tone: {text}"}]}],
+        "contents": [{"parts": [{"text": text}]}],
         "generationConfig": {
             "responseModalities": ["AUDIO"],
             "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": config.GEMINI_VOICE}}},
@@ -108,3 +151,29 @@ async def tts(text: str) -> tuple[bytes, int]:
             m = re.search(r"rate=(\d+)", mime)
             return base64.b64decode(blob["data"]), int(m.group(1)) if m else 24000
     raise GeminiError("no audio in TTS response")
+
+
+async def generate_image(prompt: str) -> bytes:
+    """Text -> image bytes using Gemini native image generation (tries the main model, then the fallback)."""
+    models = [config.GEMINI_IMAGE_MODEL]
+    fb = getattr(config, "GEMINI_IMAGE_FALLBACK_MODEL", "")
+    if fb and fb not in models:
+        models.append(fb)
+    errors = []
+    for model in models:
+        body = {
+            "contents": [{"role": "user", "parts": [{"text": f"Generate an image: {prompt}"}]}],
+            "generationConfig": {"responseModalities": ["TEXT", "IMAGE"]},
+        }
+        try:
+            data = await _post(model, body)
+            for part in _parts(data):
+                blob = part.get("inlineData") or part.get("inline_data")
+                if blob and blob.get("data") and (blob.get("mimeType") or blob.get("mime_type") or "").startswith("image/"):
+                    return base64.b64decode(blob["data"])
+            note = "".join(p.get("text", "") for p in _parts(data))[:150]
+            raise GeminiError(f"no image in response ({note})")
+        except Exception as e:
+            errors.append(f"{model}: {e}")
+            print(f"[GEMINI image {model}] {type(e).__name__}: {e}", flush=True)
+    raise GeminiError("; ".join(errors))
