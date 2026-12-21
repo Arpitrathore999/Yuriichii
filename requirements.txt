@@ -7,5 +7,5 @@ groq
 speedtest-cli
 aiohttp
 PILLOW
-
 fonttools
+ffmpeg
