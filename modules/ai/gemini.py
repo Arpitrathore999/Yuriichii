@@ -19,7 +19,7 @@ def available() -> bool:
     return bool(config.GEMINI_API_KEY)
 
 
-async def _post(model: str, body: dict) -> dict:
+async def _post_once(model: str, body: dict) -> dict:
     global _session
     if not config.GEMINI_API_KEY:
         raise GeminiError("GEMINI_API_KEY is not configured")
@@ -35,6 +35,29 @@ async def _post(model: str, body: dict) -> dict:
             msg = data.get("error", {}).get("message") if isinstance(data, dict) else str(data)
             raise GeminiError(f"HTTP {r.status}: {msg}")
         return data
+
+
+_RETRY_CODES = ("HTTP 429", "HTTP 500", "HTTP 502", "HTTP 503", "HTTP 504")
+
+
+async def _post(model: str, body: dict) -> dict:
+    """POST with retries on busy/overloaded errors; the main chat model also falls back to another model."""
+    models = [model]
+    fb = getattr(config, "GEMINI_FALLBACK_MODEL", "")
+    if model == config.GEMINI_MODEL and fb and fb != model:
+        models.append(fb)
+    last: Exception | None = None
+    for m in models:
+        for attempt in range(3):
+            try:
+                return await _post_once(m, body)
+            except GeminiError as e:
+                last = e
+                if not str(e).startswith(_RETRY_CODES):
+                    raise                      # 400/403/404 etc. will not fix themselves
+                print(f"[GEMINI {m}] {e} (attempt {attempt + 1}/3)", flush=True)
+                await asyncio.sleep(1.5 * (attempt + 1))
+    raise last  # type: ignore[misc]
 
 
 def _parts(data: dict) -> list:
