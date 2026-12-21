@@ -2,6 +2,7 @@
 import asyncio
 import io
 import re
+import shutil
 import wave
 
 from . import gemini
@@ -25,23 +26,47 @@ def clean_for_tts(text: str) -> str:
     return text
 
 
-async def _pcm_to_ogg(pcm: bytes, rate: int) -> bytes | None:
+def _ffmpeg_candidates() -> list[str]:
+    """System ffmpeg first, then the one bundled with the imageio-ffmpeg pip package."""
+    found = []
+    sys_ff = shutil.which("ffmpeg")
+    if sys_ff:
+        found.append(sys_ff)
     try:
-        proc = await asyncio.create_subprocess_exec(
-            "ffmpeg", "-loglevel", "error",
-            "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "pipe:0",
-            "-c:a", "libopus", "-b:a", "32k", "-f", "ogg", "pipe:1",
-            stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.PIPE,
-        )
-    except FileNotFoundError:
+        import imageio_ffmpeg
+        bundled = imageio_ffmpeg.get_ffmpeg_exe()
+        if bundled and bundled not in found:
+            found.append(bundled)
+    except Exception:
+        pass
+    return found
+
+
+async def _pcm_to_ogg(pcm: bytes, rate: int) -> bytes | None:
+    candidates = _ffmpeg_candidates()
+    if not candidates:
+        print("[VOICE] ffmpeg not found (pip install imageio-ffmpeg or apt install ffmpeg)", flush=True)
         return None
-    out, err = await proc.communicate(pcm)
-    if proc.returncode != 0 or not out:
-        print(f"[VOICE ffmpeg] {err.decode(errors='ignore')[:200]}", flush=True)
-        return None
-    return out
+    for exe in candidates:
+        try:
+            proc = await asyncio.create_subprocess_exec(
+                exe, "-loglevel", "error",
+                "-f", "s16le", "-ar", str(rate), "-ac", "1", "-i", "pipe:0",
+                # cut leading silence so the voice note starts right away
+                "-af", "silenceremove=start_periods=1:start_threshold=-50dB",
+                "-c:a", "libopus", "-b:a", "32k", "-application", "voip",
+                "-f", "ogg", "pipe:1",
+                stdin=asyncio.subprocess.PIPE,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+        except (FileNotFoundError, PermissionError):
+            continue
+        out, err = await proc.communicate(pcm)
+        if proc.returncode == 0 and out:
+            return out
+        print(f"[VOICE ffmpeg {exe}] {err.decode(errors='ignore')[:200]}", flush=True)
+    return None
 
 
 def _pcm_to_wav(pcm: bytes, rate: int) -> bytes:
