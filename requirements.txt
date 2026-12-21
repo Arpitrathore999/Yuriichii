@@ -3,9 +3,8 @@ tgcrypto
 motor
 python-dotenv
 psutil
-groq
 speedtest-cli
 aiohttp
 PILLOW
 fonttools
-ffmpeg
+imageio-ffmpeg
