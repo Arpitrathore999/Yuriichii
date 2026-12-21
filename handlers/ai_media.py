@@ -59,7 +59,7 @@ def _name(message) -> str | None:
 async def reply_about_photo(message, photo_msg, caption: str):
     """Look at photo_msg's photo and answer `message` about it (used by DM, group and reply-to-photo)."""
     if photo_msg.photo.file_size and photo_msg.photo.file_size > MAX_IMAGE_BYTES:
-        return await message.reply("😭 Photo bohot badi hai, chhoti bhejo.")
+        return await message.reply("😭 That photo is too big, please send a smaller one.")
     await message.reply_chat_action(ChatAction.TYPING)
     try:
         raw = await _bytes_of(photo_msg)
@@ -116,19 +116,19 @@ async def group_photo(_, message):
 async def _handle_voice(message):
     media = message.voice or message.audio
     if media.duration and media.duration > MAX_VOICE_SECONDS:
-        return await message.reply("😭 Itna lamba voice nahi sun sakti, chhota bhejo (90 sec tak).")
+        return await message.reply("😭 That voice note is too long, please send a shorter one (up to 90 sec).")
     if not gemini.available():
         return await message.reply("⚠️ GEMINI_API_KEY is not configured.")
     await message.reply_chat_action(ChatAction.RECORD_AUDIO)
     try:
         raw = await _bytes_of(message)
-        mime = getattr(media, "mime_type", None) or "audio/ogg"
+        mime = "audio/ogg" if message.voice else (getattr(media, "mime_type", None) or "audio/ogg")
         heard = (await gemini.transcribe(raw, mime)).strip()
     except Exception as e:
         print(f"[AI transcribe] {type(e).__name__}: {e}", flush=True)
-        return await message.reply("😭 Voice samajh nahi aayi, dobara bhejo?")
+        return await message.reply("😭 I couldn't understand that voice note, can you send it again?")
     if not heard or "NO_SPEECH" in heard:
-        return await message.reply("Kuch sunai nahi diya 👀 dobara bolo?")
+        return await message.reply("I couldn't hear anything 👀 say it again?")
     answer = await chat(message.from_user.id, heard, name=_name(message))
     await send_ai_reply(message, answer, force_voice=True)
 
@@ -184,10 +184,10 @@ async def image_cmd(_, message):
         return await _handle_block(message, reason, remaining)
     wait = _cooldown_left("image", message.from_user.id, IMAGE_COOLDOWN)
     if wait:
-        return await message.reply(f"⏳ {wait}s ruko, abhi ek image ban chuki hai.")
+        return await message.reply(f"⏳ Please wait {wait}s, you just generated an image.")
 
     prompt = prompt[:500]
-    status = await message.reply("🎨 Bana rahi hoon...")
+    status = await message.reply("🎨 Creating your image...")
     try:
         async with _image_slots:
             await message.reply_chat_action(ChatAction.UPLOAD_PHOTO)
@@ -198,7 +198,7 @@ async def image_cmd(_, message):
         await status.delete()
     except Exception as e:
         print(f"[AI image] {type(e).__name__}: {e}", flush=True)
-        await status.edit_text("😭 Image nahi ban paayi, thodi der baad try karo.")
+        await status.edit_text("😭 Couldn't create the image, please try again in a bit.")
 
 
 @app.on_message(filters.command("voice", prefixes=PREFIXES))
@@ -211,7 +211,7 @@ async def voice_cmd(_, message):
         text = (message.reply_to_message.text or message.reply_to_message.caption or "").strip()
     if not text:
         return await message.reply(
-            "🎙 Use: <code>/voice hello</code> ya kisi message ko reply karke <code>/voice</code>",
+            "🎙 Use: <code>/voice hello</code> or reply to a message with <code>/voice</code>",
             parse_mode="HTML",
         )
     if not gemini.available():
@@ -221,7 +221,7 @@ async def voice_cmd(_, message):
         return await _handle_block(message, reason, remaining)
     wait = _cooldown_left("voice", message.from_user.id, VOICE_COOLDOWN)
     if wait:
-        return await message.reply(f"⏳ {wait}s ruko.")
+        return await message.reply(f"⏳ Please wait {wait}s.")
     try:
         await message.reply_chat_action(ChatAction.RECORD_AUDIO)
         bio, kind = await text_to_voice(text)
@@ -231,4 +231,4 @@ async def voice_cmd(_, message):
             await message.reply_audio(bio, title="Elara", performer="Elara")
     except Exception as e:
         print(f"[AI voice cmd] {type(e).__name__}: {e}", flush=True)
-        await message.reply("😭 Voice nahi ban paayi, baad mein try karo.")
+        await message.reply("😭 Couldn't create the voice note, please try again later.")
