@@ -65,6 +65,6 @@ async def chat_image(user_id: int, caption: str, image: bytes, mime: str = "imag
         answer = await gemini.generate_with_image(_system_for(name) + _IMAGE_RULE, history, prompt, image, mime)
     except Exception as e:
         print(f"[AI IMAGE ERROR] {type(e).__name__}: {e}", flush=True)
-        return "⚠️ Photo dekh nahi paayi abhi, thodi der baad try karo."
+        return "⚠️ I couldn't look at that photo right now, please try again in a bit."
     await save_exchange(user_id, f"[sent a photo] {caption.strip()}".strip(), answer)
     return answer

@@ -68,7 +68,7 @@ async def generate_with_image(system: str, history: list[dict], prompt: str,
     body = {
         "systemInstruction": {"parts": [{"text": system}]},
         "contents": contents,
-        "generationConfig": {"maxOutputTokens": 800, "temperature": 0.8},
+        "generationConfig": {"maxOutputTokens": 4096, "temperature": 0.8},
     }
     return _text(await _post(config.GEMINI_MODEL, body))
 
@@ -86,7 +86,7 @@ async def transcribe(audio: bytes, mime: str = "audio/ogg") -> str:
                 )},
             ],
         }],
-        "generationConfig": {"maxOutputTokens": 800, "temperature": 0},
+        "generationConfig": {"maxOutputTokens": 4096, "temperature": 0},
     }
     return _text(await _post(config.GEMINI_MODEL, body))
 
