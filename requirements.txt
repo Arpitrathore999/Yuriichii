@@ -9,3 +9,4 @@ PILLOW
 fonttools
 imageio-ffmpeg
 groq
+edge-tts
