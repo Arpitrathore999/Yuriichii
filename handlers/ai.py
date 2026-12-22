@@ -12,7 +12,7 @@ from pyrogram.enums import ChatAction
 
 from core.bot import app
 from database.users import ensure_user
-from modules.ai.companion import chat
+from modules.ai.companion import chat, speak, transcribe
 
 PREFIXES = ["/", "!", "."]
 
@@ -23,7 +23,7 @@ SOCIAL_COMMANDS = [
 
 ALL_COMMANDS = SOCIAL_COMMANDS + [
     # Handlers
-    "start", "ai", "ping", "speedtest", "spt",
+    "start", "ai", "voice", "ping", "speedtest", "spt",
     "broadcast", "gcast", "adminpanel", "adminuser",
     "cancelbroadcast", "adminhelp", "stats",
     "addgif", "addcaption", "socialgifs", "socialcaptions",
@@ -216,6 +216,112 @@ async def _handle_block(message, reason: str, remaining: int):
 #  HANDLERS
 # ══════════════════════════════════════════════════════════════════════════════
 
+# Words that mean "answer me in voice"
+VOICE_REQUEST = re.compile(
+    r"\b(voice\s*(me|mein|mai|msg|message|note)|(audio|awaaz)\s*(me|mein|mai)|"
+    r"bol\s*(kar|ke)|reply in voice|send (a )?voice)\b", re.I)
+
+MAX_AUDIO_SECONDS = 300
+MAX_AUDIO_BYTES = 20 * 1024 * 1024
+
+
+async def _respond(message, prompt: str, voice: bool = False):
+    """Get Elara's answer and send it as voice or text."""
+    replied = message.reply_to_message
+    quoted = (replied.text or replied.caption) if replied else None
+    voice = voice or bool(VOICE_REQUEST.search(prompt))
+
+    await message.reply_chat_action(
+        ChatAction.RECORD_AUDIO if voice else ChatAction.TYPING)
+    answer = await chat(
+        message.from_user.id, prompt,
+        chat_id=message.chat.id,
+        name=message.from_user.first_name,
+        quoted=quoted,
+    )
+    if voice and not answer.startswith("⚠️"):
+        audio = await speak(answer)
+        if audio:
+            try:
+                await message.reply_voice(audio)
+                # voice can't carry a tappable link, so send it as text too
+                links = re.findall(r"https?://\S+", answer)
+                if links:
+                    await message.reply("\n".join(links))
+                return
+            except Exception as e:
+                print(f"[AI send voice] {type(e).__name__}: {e}", flush=True)
+    await message.reply(answer)
+
+
+async def _hear(source) -> str:
+    """Download a voice/audio message and turn it into text."""
+    media = source.voice or source.audio
+    if (media.duration or 0) > MAX_AUDIO_SECONDS or (media.file_size or 0) > MAX_AUDIO_BYTES:
+        return ""
+    try:
+        data = await source.download(in_memory=True)
+    except Exception as e:
+        print(f"[AI download] {type(e).__name__}: {e}", flush=True)
+        return ""
+    name = "voice.ogg" if source.voice else (media.file_name or "audio.mp3")
+    return await transcribe(data.getvalue(), name)
+
+
+@app.on_message((filters.private | filters.group) & (filters.voice | filters.audio))
+async def voice_chat(_, message):
+    if not message.from_user:
+        return
+
+    # In groups: only when replying to Elara, or the caption calls her
+    if message.chat.id != message.from_user.id:
+        me = await _get_me()
+        if me is None:
+            return
+        r = message.reply_to_message
+        replied = r and r.from_user and r.from_user.id == me.id
+        if not (replied or re.search(r"\belara\b", message.caption or "", re.I)):
+            return
+
+    allowed, reason, remaining = _check_spam(message.from_user.id)
+    if not allowed:
+        await _handle_block(message, reason, remaining)
+        return
+
+    await ensure_user(message.from_user)
+    try:
+        await message.reply_chat_action(ChatAction.TYPING)
+        heard = await _hear(message)
+        if not heard:
+            await message.reply("I couldn't catch that. Send a shorter or clearer voice note?")
+            return
+        if message.caption:
+            heard = f"{message.caption}\n{heard}"
+        await _respond(message, heard, voice=True)
+    except Exception as e:
+        print(f"[AI voice] {type(e).__name__}: {e}", flush=True)
+
+
+@app.on_message(filters.command("voice", prefixes=PREFIXES))
+async def voice_command(_, message):
+    if not message.from_user:
+        return
+
+    allowed, reason, remaining = _check_spam(message.from_user.id)
+    if not allowed:
+        await _handle_block(message, reason, remaining)
+        return
+
+    parts = message.text.split(maxsplit=1)
+    if len(parts) < 2:
+        return await message.reply("🎙 Use /voice <message> to get a voice reply.")
+    await ensure_user(message.from_user)
+    try:
+        await _respond(message, parts[1], voice=True)
+    except Exception as e:
+        print(f"[AI voice cmd] {type(e).__name__}: {e}", flush=True)
+
+
 @app.on_message(
     filters.private
     & filters.text
@@ -231,9 +337,8 @@ async def private_chat(_, message):
         return
 
     await ensure_user(message.from_user)
-    await message.reply_chat_action(ChatAction.TYPING)
     try:
-        await message.reply(await chat(message.from_user.id, message.text))
+        await _respond(message, message.text)
     except Exception as e:
         print(f"[AI private] {type(e).__name__}: {e}", flush=True)
 
@@ -252,9 +357,8 @@ async def ai_command(_, message):
     parts = message.text.split(maxsplit=1)
     if len(parts) < 2:
         return await message.reply("🤖 Use /ai <message> to chat with Elara.")
-    await message.reply_chat_action(ChatAction.TYPING)
     try:
-        await message.reply(await chat(message.from_user.id, parts[1]))
+        await _respond(message, parts[1])
     except Exception as e:
         print(f"[AI cmd] {type(e).__name__}: {e}", flush=True)
 
@@ -281,7 +385,7 @@ async def group_chat(_, message):
         return
 
     raw = message.text.strip()
-    triggered = re.match(r"^elara(?:\s+|$)", raw, re.I)
+    triggered = re.match(r"^elara\b", raw, re.I)
     mentioned = me.username and re.search(
         rf"@{re.escape(me.username)}(?:\s|$|[.,!?])", raw, re.I
     )
@@ -303,18 +407,22 @@ async def group_chat(_, message):
     if replied:
         prompt = raw
     elif triggered:
-        prompt = re.sub(r"^elara(?:\s+|$)", "", raw, count=1, flags=re.I).strip()
+        prompt = re.sub(r"^elara\b[\s,:!?.-]*", "", raw, count=1, flags=re.I).strip()
     else:
         prompt = re.sub(
             rf"@{re.escape(me.username)}(?:\s+|$)", "", raw, count=1, flags=re.I
         ).strip()
 
     if not prompt:
-        prompt = "Hey Elara, say something fun."
+        prompt = "Elara"
 
     await ensure_user(message.from_user)
-    await message.reply_chat_action(ChatAction.TYPING)
     try:
-        await message.reply(await chat(message.from_user.id, prompt))
+        r = message.reply_to_message
+        if r and (r.voice or r.audio) and not replied:
+            heard = await _hear(r)
+            if heard:
+                prompt = f'{prompt}\n(voice note being replied to: "{heard}")'
+        await _respond(message, prompt)
     except Exception as e:
         print(f"[AI group] {type(e).__name__}: {e}", flush=True)
