@@ -13,7 +13,6 @@ from pyrogram.enums import ChatAction
 from core.bot import app
 from database.users import ensure_user
 from modules.ai.companion import chat
-from modules.ai.reply import send_ai_reply
 
 PREFIXES = ["/", "!", "."]
 
@@ -79,8 +78,6 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "q", "qhelp", "quotehelp", "addsticker",
     # ID
     "id", "title", "titlehelp", "whisper", 
-    # AI media
-    "image", "voice",
     # Add to ALL_COMMANDS list:
     # WordSeek
     "new4", "new5", "new6", "new7", "new8", "new9", "new10", "wordhelp", "wordseekhelp",
@@ -236,8 +233,7 @@ async def private_chat(_, message):
     await ensure_user(message.from_user)
     await message.reply_chat_action(ChatAction.TYPING)
     try:
-        answer = await chat(message.from_user.id, message.text, name=message.from_user.first_name)
-        await send_ai_reply(message, answer)
+        await message.reply(await chat(message.from_user.id, message.text))
     except Exception as e:
         print(f"[AI private] {type(e).__name__}: {e}", flush=True)
 
@@ -258,8 +254,7 @@ async def ai_command(_, message):
         return await message.reply("🤖 Use /ai <message> to chat with Elara.")
     await message.reply_chat_action(ChatAction.TYPING)
     try:
-        answer = await chat(message.from_user.id, parts[1], name=message.from_user.first_name)
-        await send_ai_reply(message, answer)
+        await message.reply(await chat(message.from_user.id, parts[1]))
     except Exception as e:
         print(f"[AI cmd] {type(e).__name__}: {e}", flush=True)
 
@@ -286,8 +281,7 @@ async def group_chat(_, message):
         return
 
     raw = message.text.strip()
-    # "elara" anywhere in the message triggers a reply
-    triggered = re.search(r"\belara+\b", raw, re.I)
+    triggered = re.match(r"^elara(?:\s+|$)", raw, re.I)
     mentioned = me.username and re.search(
         rf"@{re.escape(me.username)}(?:\s|$|[.,!?])", raw, re.I
     )
@@ -306,24 +300,21 @@ async def group_chat(_, message):
         await _handle_block(message, reason, remaining)
         return
 
-    # Keep the full sentence (name included) so Elara sees the context
-    prompt = raw
-    if mentioned and not triggered:
+    if replied:
+        prompt = raw
+    elif triggered:
+        prompt = re.sub(r"^elara(?:\s+|$)", "", raw, count=1, flags=re.I).strip()
+    else:
         prompt = re.sub(
             rf"@{re.escape(me.username)}(?:\s+|$)", "", raw, count=1, flags=re.I
-        ).strip() or raw
+        ).strip()
+
+    if not prompt:
+        prompt = "Hey Elara, say something fun."
 
     await ensure_user(message.from_user)
-
-    # Reply to someone's photo ("elara ye kya hai?") → look at that photo
-    target = message.reply_to_message
-    if target and target.photo:
-        from handlers.ai_media import reply_about_photo
-        return await reply_about_photo(message, target, prompt)
-
     await message.reply_chat_action(ChatAction.TYPING)
     try:
-        answer = await chat(message.from_user.id, prompt, name=message.from_user.first_name)
-        await send_ai_reply(message, answer)
+        await message.reply(await chat(message.from_user.id, prompt))
     except Exception as e:
         print(f"[AI group] {type(e).__name__}: {e}", flush=True)
