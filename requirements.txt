@@ -8,3 +8,4 @@ aiohttp
 PILLOW
 fonttools
 imageio-ffmpeg
+groq
