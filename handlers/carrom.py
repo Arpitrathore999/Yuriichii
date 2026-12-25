@@ -12,6 +12,9 @@
 #           core/webhub.py             <- shared web server (same as UNO / Chess)
 #           webapp/carrom-game.html    <- the Mini App
 #  BotFather: /newapp -> your bot -> URL https://<your-domain>/carrom -> short name "carrom"
+#  Telegram Game mode (header shows "<player> is playing a game"):
+#    @BotFather -> /newgame -> short name "carromgame". Without it /carrom sends the old message.
+#  Env (optional): CARROM_GAME_SHORT_NAME, CARROM_WEB_URL (default: Railway public domain)
 #  Env (optional): CARROM_APP_SHORT_NAME (default "carrom"), CARROM_BANNER_URL,
 #                  CARROM_WIN_COINS (500), CARROM_WIN_XP (100), CARROM_LOSE_XP (50),
 #                  CARROM_FEE_PERCENT (10), CARROM_FREE_REQUIRE_PVP (0/1: pay the free
@@ -19,11 +22,14 @@
 # --------------------------------------------------------------------------------
 
 import asyncio
+import json
 import logging
 import os
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from aiohttp import web
 from pyrogram import filters
@@ -36,6 +42,7 @@ from core.bot import app
 from core.card_engine import ENTRY_FEE_MAX, ENTRY_FEE_MIN
 from core.database import add_coins, add_xp, get_user, remove_coins
 from core.leaderboard import record_result
+from database.mongo import db
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +57,11 @@ LOSE_XP = int(os.getenv("CARROM_LOSE_XP", "50"))
 FEE_PERCENT = int(os.getenv("CARROM_FEE_PERCENT", "10"))
 FREE_REQUIRE_PVP = os.getenv("CARROM_FREE_REQUIRE_PVP", "0") == "1"
 TEAM_NAMES = ["⚪ White", "⚫ Black"]
+CARROM_GAME_SHORT_NAME = os.getenv("CARROM_GAME_SHORT_NAME", "carromgame")
+_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
+CARROM_WEB_URL = (os.getenv("CARROM_WEB_URL", "") or os.getenv("UNO_WEB_URL", "")
+                  or (f"https://{_DOMAIN}" if _DOMAIN else "")).rstrip("/")
+_GAME_ROOMS = {}  # (chat_id, message_id) of a game message -> (room code, bet)
 
 
 # ─── money helpers (same behaviour as the card game) ──────────────────────────
@@ -108,6 +120,34 @@ async def _refund(uids, amount):
         await _credit(u, amount)
 
 
+# ─── group Top Players ────────────────────────────────────────────────────────
+async def _add_group_score(chat_id: int, uid: int, name: str, coins: int):
+    """Money won from Carrom in one group -> the Top Players list of /carrom."""
+    if db is None or not chat_id or not uid or coins <= 0:
+        return
+    try:
+        await db["carrom_group_top"].update_one(
+            {"_id": f"{int(chat_id)}:{int(uid)}"},
+            {"$set": {"chat_id": int(chat_id), "user_id": int(uid), "name": name or "Player"},
+             "$inc": {"earned": int(coins)}},
+            upsert=True)
+    except Exception as e:
+        logger.warning("[CARROM group top] %s: %s", type(e).__name__, e)
+
+
+async def build_top_text(chat_id: int, bet: int = 0) -> str:
+    rows = []
+    if db is not None:
+        try:
+            rows = await db["carrom_group_top"].find({"chat_id": int(chat_id)}).sort("earned", -1).limit(10).to_list(length=10)
+        except Exception as e:
+            logger.warning("[CARROM group top] %s: %s", type(e).__name__, e)
+    lines = "\n".join(f"{i}. {escape(r.get('name', 'Player')[:28])} – <b>{int(r.get('earned', 0))}</b>"
+                      for i, r in enumerate(rows, start=1))
+    text = f"<blockquote><b>CARROM</b>\n<b>Top Players</b>\n{lines or 'No winners yet, play the first game!'}</blockquote>"
+    return text + (f"\n💰 Bet: <b>{bet}</b> each" if bet else "")
+
+
 # ─── result message ───────────────────────────────────────────────────────────
 def _who(p) -> str:
     if p.get("bot"):
@@ -157,8 +197,11 @@ async def on_finish(s: dict):
     humans_pvp = bool(pay["losers"]) and bool(pay["winners"])
     if not bet and FREE_REQUIRE_PVP and not humans_pvp:
         pay["coins"] = {}
+    names = {p["uid"]: p["name"] for p in pay["winners"]}
     for uid, amt in pay["coins"].items():
         await _credit(uid, amt)
+        if uid in names:   # for bet games only the profit counts, not the stake
+            await _add_group_score(s.get("chat_id"), uid, names[uid], amt - bet)
     if pay["fee"]:
         await _credit_elara(pay["fee"])
     for uid, xp in pay["xp"].items():
@@ -235,6 +278,58 @@ carrom_engine.configure(
 )
 
 
+# ─── Telegram Game ────────────────────────────────────────────────────────────
+async def _bot_api(method: str, payload: dict):
+    def post():
+        req = Request(f"https://api.telegram.org/bot{config.BOT_TOKEN}/{method}",
+                      data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(req, timeout=20) as r:
+            return json.loads(r.read())
+    try:
+        return (await asyncio.to_thread(post)).get("result")
+    except Exception as e:
+        detail = e.read().decode(errors="ignore")[:200] if hasattr(e, "read") else e
+        print(f"[CARROM game] {method}: {detail}", flush=True)
+        return None
+
+
+async def _send_game(message, text: str, code: str, bet: int) -> bool:
+    """Send the real Telegram Game message and write the Top Players list into it."""
+    if not CARROM_WEB_URL:
+        print("[CARROM game] no public URL, set CARROM_WEB_URL", flush=True)
+        return False
+    payload = {"chat_id": message.chat.id, "game_short_name": CARROM_GAME_SHORT_NAME,
+               "reply_markup": {"inline_keyboard": [[{"text": "Play Carrom", "callback_game": {}}]]}}
+    if getattr(message, "is_topic_message", False) and getattr(message, "message_thread_id", None):
+        payload["message_thread_id"] = message.message_thread_id
+    sent = await _bot_api("sendGame", payload)
+    if not sent:
+        return False
+    _GAME_ROOMS[(message.chat.id, sent["message_id"])] = (code, bet)
+    await _bot_api("editMessageText", {
+        "chat_id": message.chat.id, "message_id": sent["message_id"], "text": text,
+        "parse_mode": "HTML", "reply_markup": payload["reply_markup"]})
+    return True
+
+
+@app.on_callback_query(filters.create(lambda _, __, q: q.game_short_name == CARROM_GAME_SHORT_NAME), group=-5)
+async def carrom_game_button(_, query):
+    """"Play Carrom" on a game message: open the table as this user."""
+    user, msg = query.from_user, query.message
+    chat_id = msg.chat.id if msg else None
+    key = (chat_id, msg.id if msg else 0)
+    if key not in _GAME_ROOMS:   # bot restarted: the bet of this table is unknown
+        await query.answer("This table expired. Send /carrom again.", show_alert=True)
+        return query.stop_propagation()
+    code, bet = _GAME_ROOMS[key]
+    if code not in carrom_engine.ROOMS:   # idle table was cleaned up: same bet, fresh table
+        code = carrom_engine.create_room(chat_id=chat_id, host_uid=user.id, bet=bet).code
+        _GAME_ROOMS[key] = (code, bet)
+    token = carrom_engine.game_token(user.id, (user.first_name or "Player")[:24], user.username, code)
+    await query.answer(url=f"{CARROM_WEB_URL}/carrom?" + urlencode({"room": code, "u": token}))
+    query.stop_propagation()
+
+
 # ─── /carrom ──────────────────────────────────────────────────────────────────
 def build_invite_text(host: str, code: str, bet: int) -> str:
     prize = (f"💰 <b>ʙᴇᴛ:</b> <code>{bet}</code> ᴇᴀᴄʜ — ᴡɪɴɴᴇʀ ᴛᴀᴋᴇꜱ ᴛʜᴇ ᴘᴏᴛ ({FEE_PERCENT}% ꜰᴇᴇ ᴛᴏ ᴇʟᴀʀᴀ)\n"
@@ -272,6 +367,8 @@ async def carrom_command(_, message: Message):
     room = carrom_engine.create_room(chat_id=message.chat.id, host_uid=uid, bet=bet)
     url = carrom_engine.invite_link(room.code)
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("🎯 Join table", url=url)]])
+    if await _send_game(message, await build_top_text(message.chat.id, bet), room.code, bet):
+        return
     host = message.from_user.first_name if message.from_user else "Player"
     text = build_invite_text(host, room.code, bet)
     try:
