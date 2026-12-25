@@ -106,7 +106,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "hint", "gridtop", "gridstats", "gridhelp", "joingrid", "gridend", "gridcancel", "newhard",
     # ── Friends System ──
     "addf", "tag", "t", "ctag", "delf", 
-    "allf", "friend", "friends", "topf",
+    "allf", "friend", "friends", "topf", "ludo",
 ]
 
 
