@@ -9,7 +9,8 @@
 #    /sell <id or name> [qty]       80% back to you, 20% tax to Elara
 #    /additem <id> <price> <stock> <name>    owner. stock -1 = unlimited.
 #                                   Reply to a GIF to use it as the gift GIF
-#    /removeitem <id or name>       owner
+#    /update <id> <price|stock|name|gif> <value>   owner. For gif, reply to a GIF
+#    /removeitem <id or name>       owner. Also removes it from every inventory
 #
 #  Emoji in item names are ignored: "🌹 Rose" is found by "rose".
 # --------------------------------------------------------------------------------
@@ -30,7 +31,7 @@ PREFIXES = ["/", "!", "."]
 OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
 BOT_TOKEN = getattr(config, "BOT_TOKEN", "")
 ELARA_BOT_ID = 8899359004
-SHOP_IMAGE = "https://carder.top/imagens/1796555910997-419159162.jpg"
+SHOP_IMAGE = "https://ik.imagekit.io/klirlaxnf/58166_processed.jpg"
 TITLE = "Eʟᴀʀᴀ Sᴛᴏʀᴇ ♡"
 
 
@@ -141,8 +142,7 @@ def shop_html(items):
             f'<img src="{SHOP_IMAGE}"/>'
             f"<blockquote>📊 <b>{len(items)}</b> Available item(s)</blockquote>"
             f"<table bordered striped><tr><th>ID</th><th>Name</th><th>Price</th><th>Stock</th></tr>{rows}</table>"
-            "<blockquote>💡 Use <code>/buy &lt;id or name&gt; &lt;quantity&gt;</code> to purchase.<br>"
-            "🎁 <code>/gift &lt;id or name&gt;</code> · 🎒 <code>/inv</code> · 💸 <code>/sell &lt;id or name&gt;</code></blockquote>")
+            "<blockquote>💡 Use <code>/buy &lt;id or name&gt; &lt;quantity&gt;</code> to purchase.<br>")
 
 
 async def send_rich(message, html) -> bool:
@@ -380,6 +380,65 @@ async def cmd_additem(_, message):
                        f"(Stock: {'∞' if stock < 0 else stock})" + (" with gift media 🎬" if media else ""))
 
 
+async def inventory_rows(item):
+    """_id of every user's inventory row for this shop item."""
+    rows = await db["economy_inventory"].find({}).to_list(length=None)
+    key = norm(item.get("name"))
+    return [r["_id"] for r in rows if r.get("item_id") == item.get("item_id") or norm(r.get("name")) == key]
+
+
+@app.on_message(filters.command(["update", "updateitem", "updateitme"], prefixes=PREFIXES))
+async def cmd_update(_, message):
+    if not message.from_user or message.from_user.id != OWNER_ID:
+        return
+    usage = ("⚠️ <b>Usage:</b>\n<code>/update &lt;id&gt; price 700</code>\n<code>/update &lt;id&gt; stock 20</code> (-1 = unlimited)\n"
+             "<code>/update &lt;id&gt; name 🌹 Red Rose</code>\nReply to a GIF: <code>/update &lt;id&gt; gif</code>\n"
+             "<code>/update &lt;id&gt; gif off</code>")
+    args = message.command[1:]
+    if len(args) < 2:
+        return await say(message, usage)
+    item_id, field, value = args[0], args[1].lower(), " ".join(args[2:]).strip()
+    items = await shop_items()
+    item = next((i for i in items if str(i.get("item_id")).casefold() == item_id.casefold()), None)
+    if not item:
+        return await say(message, "❌ No item with this ID. Check <code>/shop</code>.")
+
+    change, shown = {}, ""
+    if field in ("price", "stock"):
+        try:
+            number = int(value.replace(",", "").lstrip("$"))
+        except ValueError:
+            return await say(message, usage)
+        if field == "price" and number < 0:
+            return await say(message, "❌ Price can't be negative.")
+        change = {field: number}
+        shown = f"${number:,}" if field == "price" else ("∞" if number < 0 else str(number))
+    elif field == "name":
+        if not norm(value):
+            return await say(message, "❌ The name needs letters or numbers.")
+        if any(norm(i.get("name")) == norm(value) and i["_id"] != item["_id"] for i in items):
+            return await say(message, "❌ Another item already has this name.")
+        # users who own it must see the new name too
+        ids = await inventory_rows(item)
+        await db["economy_inventory"].update_many({"_id": {"$in": ids}}, {"$set": {"name": value}})
+        change, shown = {"name": value}, escape(value)
+    elif field == "gif":
+        media = replied_media(message)
+        if value.lower() == "off":
+            change, shown = {"media": None}, "removed"
+        elif media:
+            change, shown = {"media": media}, "new GIF saved 🎬"
+        else:
+            return await say(message, "❌ Reply to a GIF with <code>/update &lt;id&gt; gif</code>.")
+    else:
+        return await say(message, usage)
+
+    await db["economy_shop"].update_one({"_id": item["_id"]}, {"$set": change})
+    await say(message, "<blockquote>✏️ <b>Item Updated!</b>\n\n"
+                       f"📦 <b>Item:</b> {escape(change.get('name') or item.get('name', ''))}\n"
+                       f"🔧 <b>{field.title()}:</b> {shown}</blockquote>")
+
+
 @app.on_message(filters.command("removeitem", prefixes=PREFIXES))
 async def cmd_removeitem(_, message):
     if not message.from_user or message.from_user.id != OWNER_ID:
@@ -390,6 +449,8 @@ async def cmd_removeitem(_, message):
     if not item:
         return await say(message, "❌ Item not found.")
     await db["economy_shop"].delete_one({"_id": item["_id"]})
+    removed = await db["economy_inventory"].delete_many({"_id": {"$in": await inventory_rows(item)}})
     await say(message, "<blockquote>🗑️ <b>Item Removed!</b>\n\n"
                        f"📦 <b>Item:</b> {escape(item.get('name', ''))}\n"
-                       f"🆔 <b>ID:</b> <code>{escape(str(item.get('item_id')))}</code></blockquote>")
+                       f"🆔 <b>ID:</b> <code>{escape(str(item.get('item_id')))}</code>\n"
+                       f"🎒 <b>Removed from:</b> {removed.deleted_count} inventory(s)</blockquote>")
