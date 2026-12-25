@@ -81,6 +81,48 @@ async def _say(chat_id, text):
         logger.warning("[NIGHT send] %s: %s", type(e).__name__, e)
 
 
+def closed_text(start, end):
+    hour, minute = map(int, end.split(":"))
+    clock = f"{hour % 12 or 12}:{minute:02d} {'ᴀᴍ' if hour < 12 else 'ᴘᴍ'}"
+    if start < end:                                   # same-day window
+        when = "ᴛᴏᴅᴀʏ"
+    else:
+        when = "ᴛᴏᴍᴏʀʀᴏᴡ ᴍᴏʀɴɪɴɢ" if hour < 12 else "ᴛᴏᴍᴏʀʀᴏᴡ"
+    return ("🔒 <b>Gᴄ ɪs ɴᴏᴡ ᴄʟᴏsᴇᴅ!</b>\n\n"
+            "ᴡᴇ'ʀᴇ ᴄʟᴏsɪɴɢ ᴛʜᴇ ɢʀᴏᴜᴘ ғᴏʀ ᴛʜᴇ ɴɪɢʜᴛ. 🌙\n\n"
+            f"ᴛʜᴇ ɢᴄ ᴡɪʟʟ ʙᴇ ᴜɴʟᴏᴄᴋᴇᴅ {when} ᴀᴛ {clock} IST.\n\n"
+            "ᴜɴᴛɪʟ ᴛʜᴇɴ, ᴛᴀᴋᴇ ʀᴇsᴛ ᴀɴᴅ ʜᴀᴠᴇ ᴀ ɢᴏᴏᴅ ɴɪɢʜᴛ. ✨\n\n"
+            "— Tᴇᴀᴍ Sᴜᴘᴘᴏʀᴛ Gᴄ")
+
+
+async def _announce_closed(doc):
+    """Send the closing notice and pin it. Without the pin right it is only sent."""
+    try:
+        sent = await app.send_message(doc["chat_id"], closed_text(doc["start"], doc["end"]),
+                                      parse_mode=ParseMode.HTML)
+    except Exception as e:
+        logger.warning("[NIGHT send] %s: %s", type(e).__name__, e)
+        return
+    try:
+        await app.pin_chat_message(doc["chat_id"], sent.id, disable_notification=True)
+    except Exception as e:
+        logger.warning("[NIGHT pin] %s: %s", type(e).__name__, e)
+        return
+    doc["pin_id"] = sent.id
+    await _save(doc)
+
+
+async def _unpin_closed(doc):
+    if not doc.get("pin_id"):
+        return
+    try:
+        await app.unpin_chat_message(doc["chat_id"], doc["pin_id"])
+    except Exception as e:
+        logger.warning("[NIGHT unpin] %s: %s", type(e).__name__, e)
+    doc["pin_id"] = None
+    await _save(doc)
+
+
 async def _set_perms(chat_id, perms):
     try:
         await app.set_chat_permissions(chat_id, perms)
@@ -109,8 +151,7 @@ async def _start_night(doc):
         locked = await _set_perms(chat_id, ChatPermissions(**{k: False for k in PERMS if k in saved}))
     doc.update(active=True, locked=locked)
     await _save(doc)
-    await _say(chat_id, "🌙 <b>Nɪɢʜᴛ Mᴏᴅᴇ Oɴ</b>\n\n"
-                        f"🔒 Gʀᴏᴜᴘ ɪꜱ ᴄʟᴏꜱᴇᴅ ᴛɪʟʟ <code>{doc['end']}</code> IST.\nGood night 😴")
+    await _announce_closed(doc)
 
 
 async def _end_night(doc, announce=True):
@@ -120,6 +161,7 @@ async def _end_night(doc, announce=True):
             return False            # keep it marked active and try again later
     doc.update(active=False, locked=False)
     await _save(doc)
+    await _unpin_closed(doc)
     if announce:
         await _say(doc["chat_id"], "☀️ <b>Nɪɢʜᴛ Mᴏᴅᴇ Oꜰꜰ</b>\n\n🔓 Gʀᴏᴜᴘ ɪꜱ ᴏᴘᴇɴ. Good morning!")
     return True
