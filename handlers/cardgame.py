@@ -907,6 +907,7 @@ _LB_TABS = [
     ("card",  "🃏 ᴄᴀʀᴅ"),
     ("hack",  "🛸 ʜᴀᴄᴋ"),
     ("uno",   "🎴 ᴜɴᴏ"),
+    ("ludo",  "🎲 ʟᴜᴅᴏ"),
     ("chess", "♟ ᴄʜᴇꜱꜱ"),
     ("carrom", "🎯 ᴄᴀʀʀᴏᴍ"),
 ]
@@ -914,6 +915,7 @@ _LB_TITLES = {
     "card":  "🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "hack":  "🛸 <b>ʜᴀᴄᴋ ɢᴀᴍᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "uno":   "🎴 <b>ᴜɴᴏ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
+    "ludo":  "🎲 <b>ʟᴜᴅᴏ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "chess": "♟ <b>ᴄʜᴇꜱꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
     "carrom": "🎯 <b>ᴄᴀʀʀᴏᴍ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</b>",
 }
@@ -927,7 +929,7 @@ def _lb_kb(active: str | None = None) -> InlineKeyboardMarkup:
             style=ButtonStyle.SUCCESS if key == active else ButtonStyle.PRIMARY,
         )
 
-    rows = [[btn(k, l) for k, l in _LB_TABS[:2]], [btn(k, l) for k, l in _LB_TABS[2:]]]
+    rows = [[btn(k, l) for k, l in _LB_TABS[:3]], [btn(k, l) for k, l in _LB_TABS[3:]]]
     rows.append([InlineKeyboardButton("❌ ᴄʟᴏꜱᴇ", callback_data="lb:close", style=ButtonStyle.DANGER)])
     return InlineKeyboardMarkup(rows)
 
