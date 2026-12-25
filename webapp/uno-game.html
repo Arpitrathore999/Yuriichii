@@ -145,6 +145,17 @@ button{font:inherit;color:inherit;border:0;cursor:pointer;background:none}
 @keyframes ban{0%{transform:translate(-50%,-50%) scale(.3) rotate(-8deg);opacity:0}20%{transform:translate(-50%,-50%) scale(1.15) rotate(-4deg);opacity:1}70%{opacity:1}100%{transform:translate(-50%,-90%) scale(1);opacity:0}}
 .conf{position:fixed;top:-20px;width:10px;height:16px;z-index:75;pointer-events:none;animation:fall linear forwards}
 @keyframes fall{to{transform:translate3d(var(--dx),112vh,0) rotate(720deg)}}
+/* hand: bigger cards, always inside the screen */
+.hand{flex-direction:column;justify-content:flex-end;padding:40px 14px 14px;min-height:184px}
+.hrow{display:flex;width:max-content;margin:0 auto;flex:none}
+.hrow+.hrow{margin-top:-34px;position:relative}
+.hand .hrow .card:first-child{margin-left:0}
+.hand .card.fresh::after{content:"NEW";inset:auto;top:34%;left:50%;transform:translateX(-50%);background:#ffe56b;color:#241800;font:800 11px var(--disp);border-radius:8px;padding:0 6px;letter-spacing:.08em}
+.hint{font-size:13.5px;font-weight:700}
+.hint:not(:empty){background:rgba(8,16,6,.55);border-radius:14px;padding:5px 14px;max-width:calc(100% - 220px)}
+#deckW.need .card{box-shadow:0 0 0 4px #ffe56b,0 0 26px #ffe56b;animation:need .9s ease-in-out infinite alternate}
+@keyframes need{to{transform:translateY(-7px)}}
+@media (max-height:640px){.hand{min-height:146px;padding-top:30px}}
 </style>
 </head>
 <body>
@@ -411,17 +422,30 @@ function render() {
   $("#dn").textContent = S.deckN;
   $("#specB").lastChild.textContent = S.specs;
   $("#me").innerHTML = '<div class="av ' + (mine ? "act" : "") + '" style="' + avStyle(v, me) + '">' + (me.ph ? "" : ini(me.name)) + '</div><div class="np ' + (mine ? "act" : "") + '"><b>' + (mine ? "★ " : "") + (isP ? (me.name === "You" ? "You" : "You (" + esc(me.name) + ")") : esc(me.name) + " · watching") + '</b><small>' + (me.rank ? "FINISHED #" + me.rank : mine ? "YOUR TURN!" : "WAITING") + '</small><div class="bar ' + (mine ? "cur" : "") + '"><i></i></div></div>';
-  const h = $("#hand"), hn = S.hand.length, avail = h.clientWidth - 28, cw = hn <= 6 ? 76 : hn <= 10 ? 68 : hn <= 16 ? 62 : 56, step = hn > 1 ? Math.max(18, Math.min(cw * .72, (avail - cw) / (hn - 1))) : 0, mid = (hn - 1) / 2, rot = Math.min(4, 30 / Math.max(hn, 1));
+  const h = $("#hand"), hn = S.hand.length, avail = h.clientWidth - 40, small = innerHeight < 640 ? .85 : 1;
+  const rank = {red: 0, yellow: 1, green: 2, blue: 3, wild: 4};
+  const order = S.hand.map((c, i) => i).sort((a, b) => rank[S.hand[a].c] - rank[S.hand[b].c] || String(S.hand[a].v).localeCompare(String(S.hand[b].v)) || a - b);
+  const two = hn > 11, rows = two ? [order.slice(0, Math.ceil(hn / 2)), order.slice(Math.ceil(hn / 2))] : [order];
+  const cw = Math.round((hn <= 7 ? 84 : hn <= 11 ? 76 : 66) * small), per = rows[0].length;
+  const step = per > 1 ? Math.max(28, Math.min(cw * .76, (avail - cw) / (per - 1))) : 0;
+  const sx = h.scrollLeft;
   h.className = "hand" + (mine ? " mine" : ""); h.style.setProperty("--hw", cw + "px");
-  h.innerHTML = S.hand.map((c, i) => {
-    const ok = mine && playableC(c) && (!S.drawn || i === hn - 1);
-    return cardH(c, (ok ? "ok" : "") + (sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (i ? step - cw : 0) + 'px;--rot:' + ((i - mid) * rot).toFixed(1) + 'deg;--dy:' + (Math.pow(i - mid, 2) * (hn > 8 ? .25 : .8)).toFixed(1) + 'px;z-index:' + i + '"');
+  h.innerHTML = rows.map(row => {
+    const n = row.length, mid = (n - 1) / 2, rot = two ? 0 : Math.min(3, 18 / Math.max(n, 1));
+    return '<div class="hrow">' + row.map((i, k) => {
+      const ok = mine && playableC(S.hand[i]) && (!S.drawn || i === hn - 1);
+      const fresh = mine && S.drawn && i === hn - 1;
+      return cardH(S.hand[i], (ok ? "ok" : "") + (fresh ? " fresh" : "") + (sel === i ? " sel" : ""), 'data-i="' + i + '" style="margin-left:' + (k ? step - cw : 0) + 'px;--rot:' + ((k - mid) * rot).toFixed(1) + 'deg;--dy:' + (two ? 0 : Math.pow(k - mid, 2) * .5).toFixed(1) + 'px;z-index:' + k + '"');
+    }).join("") + '</div>';
   }).join("");
+  h.scrollLeft = sx;
+  const fc = h.querySelector(".fresh"); if (fc) fc.scrollIntoView({block: "nearest", inline: "nearest"});
+  $("#deckW").classList.toggle("need", mine && !S.drawn && !S.hand.some(playableC));
   updateDot();
   const st = unoState(), ub = $("#unoB");
   ub.className = "unob " + st; ub.innerHTML = st === "call" ? "<span>CALL UNO</span>" : st === "catch" ? "<span>CATCH</span>" : st === "called" ? "<span>UNO</span><small>CALLED</small>" : "<span>UNO</span><small>LOCKED</small>";
-  $("#passB").classList.toggle("hide", !(mine && S.drawn && S.pend === 0));
-  $("#hint").textContent = S.phase === "over" ? "" : !isP ? "Watching: " + S.players[S.turn].name + " is playing…" : me.rank ? "You finished #" + me.rank + ". Watching the rest…" : mine ? (S.pend ? "Stack a " + S.pt + " or draw " + S.pend : S.drawn ? "Play the drawn card or pass the turn" : "Play a matching card or pick up from the deck") : S.players[S.turn].name + " is playing…";
+  $("#passB").classList.toggle("hide", !(mine && S.drawn && S.pend === 0 && !S.auto));
+  $("#hint").textContent = S.phase === "over" ? "" : !isP ? "Watching: " + S.players[S.turn].name + " is playing…" : me.rank ? "You finished #" + me.rank + ". Watching the rest…" : mine ? (S.pend ? "Stack a " + S.pt + " or draw " + S.pend : S.auto ? "No match. Passing your turn…" : S.drawn ? "Play the new card or pass" : S.hand.some(playableC) ? "Your turn" : "No match. Tap the deck") : S.players[S.turn].name + " is playing…";
 }
 setInterval(() => {
   if (!S || S.phase !== "play") return; const left = S.dl - Date.now(), b = document.querySelector(".bar.cur i");
@@ -499,7 +523,7 @@ function showResults() {
 }
 
 $("#helpB").onclick = () => {
-  openM(mh("📖", "GAME RULES", "DEFINITIVE GUIDE") + '<div class="sc rl"><h3>1. Core rules</h3><p>Be the first to get rid of every card. The match doesn’t end when one player goes out: the others keep battling for 2nd and 3rd place.</p><p>Everyone starts with 7 cards. The top card of the deck starts the discard pile. Play goes clockwise but can be reversed.</p><h3>2. Making a play</h3><p>Match the top card by <b>color</b> (red, yellow, green, blue) or by <b>value / symbol</b> (0–9, Skip, Reverse, +2). A Wild can be played on any turn. <b>Wild +4 is only legal if you hold no card of the active color.</b></p><p>No playable card? Tap the face-down deck. If the drawn card is playable you can throw it right away, otherwise tap <b>Pass Turn</b>.</p><h3>3. Special cards</h3><table><tr><td>Skip</td><td>Next player is skipped.</td></tr><tr><td>Reverse</td><td>Reverses direction. With 2 players it works like a Skip.</td></tr><tr><td>+2</td><td>Next player draws 2 and loses their turn, unless they stack another +2.</td></tr><tr><td>Wild</td><td>Play on anything and choose a new color.</td></tr><tr><td>Wild +4</td><td>Choose a color. Next player draws 4 and loses their turn, unless they stack another Wild +4.</td></tr></table><h3>4. Stacking</h3><p>If you’re hit by a +2 you may play a +2 to pass the penalty on; the next player must draw the total (+4) unless they stack too. Same for Wild +4 (+8 and up).</p><p><b>No cross-stacking:</b> +2 only on +2, +4 only on +4. If you can’t stack, you automatically draw the whole penalty and your turn is skipped.</p><h3>5. UNO and catching</h3><ul><li>With exactly 1 card left you must tap the UNO button.</li><li>Pre-calling: you can tap it while holding 2 cards, even when it isn’t your turn.</li><li>The UNO button is only for yourself.</li><li>Catching: if a player drops to 1 card and fails to call UNO in time, tap their avatar. They draw +2.</li><li>Wrong accusation: you draw +1 card.</li><li>Tapping your own UNO button when you don’t hold 1 or 2 cards is a false alarm: +1 card.</li></ul><h3>6. Timers and AFK strikes</h3><p>You have 30 seconds per turn; a bar drains under your name. On timeout the game draws for you (applying any penalty) and passes the turn. Every consecutive timeout is an AFK strike. At 3 strikes you’re kicked, your cards are shuffled back and your seat opens.</p><h3>7. Lobby</h3><p>Up to 4 active players. The host (♛) can add bots, kick players and start once there are at least 2 players. Later joiners become spectators and take a seat when one opens.</p><h3>8. Controls</h3><ul><li><b>Tap</b> a card to raise it, tap again to play it.</li><li><b>Drag up</b> beyond 80px to throw a card on the table.</li><li>Wild: a 4-color ring appears on the discard pile; pick a color.</li><li>The glowing ring marks whose turn it is. Orbit rings show the direction.</li><li>Top left leaves the room; Chat sits at the right.</li></ul></div>'); bx();
+  openM(mh("📖", "GAME RULES", "DEFINITIVE GUIDE") + '<div class="sc rl"><h3>1. Core rules</h3><p>Be the first to get rid of every card. The match doesn’t end when one player goes out: the others keep battling for 2nd and 3rd place.</p><p>Everyone starts with 7 cards. The top card of the deck starts the discard pile. Play goes clockwise but can be reversed.</p><h3>2. Making a play</h3><p>Match the top card by <b>color</b> (red, yellow, green, blue) or by <b>value / symbol</b> (0–9, Skip, Reverse, +2). A Wild can be played on any turn. <b>Wild +4 is only legal if you hold no card of the active color.</b></p><p>No playable card? Tap the face-down deck. If the drawn card is playable you can throw it right away or pass. If it is not playable, your turn passes automatically.</p><h3>3. Special cards</h3><table><tr><td>Skip</td><td>Next player is skipped.</td></tr><tr><td>Reverse</td><td>Reverses direction. With 2 players it works like a Skip.</td></tr><tr><td>+2</td><td>Next player draws 2 and loses their turn, unless they stack another +2.</td></tr><tr><td>Wild</td><td>Play on anything and choose a new color.</td></tr><tr><td>Wild +4</td><td>Choose a color. Next player draws 4 and loses their turn, unless they stack another Wild +4.</td></tr></table><h3>4. Stacking</h3><p>If you’re hit by a +2 you may play a +2 to pass the penalty on; the next player must draw the total (+4) unless they stack too. Same for Wild +4 (+8 and up).</p><p><b>No cross-stacking:</b> +2 only on +2, +4 only on +4. If you can’t stack, you automatically draw the whole penalty and your turn is skipped.</p><h3>5. UNO and catching</h3><ul><li>With exactly 1 card left you must tap the UNO button.</li><li>Pre-calling: you can tap it while holding 2 cards, even when it isn’t your turn.</li><li>The UNO button is only for yourself.</li><li>Catching: if a player drops to 1 card and fails to call UNO in time, tap their avatar. They draw +2.</li><li>Wrong accusation: you draw +1 card.</li><li>Tapping your own UNO button when you don’t hold 1 or 2 cards is a false alarm: +1 card.</li></ul><h3>6. Timers and AFK strikes</h3><p>You have 30 seconds per turn; a bar drains under your name. On timeout the game draws for you (applying any penalty) and passes the turn. Every consecutive timeout is an AFK strike. At 3 strikes you’re kicked, your cards are shuffled back and your seat opens.</p><h3>7. Lobby</h3><p>Up to 4 active players. The host (♛) can add bots, kick players and start once there are at least 2 players. Later joiners become spectators and take a seat when one opens.</p><h3>8. Controls</h3><ul><li><b>Tap</b> a card to raise it, tap again to play it.</li><li><b>Drag up</b> beyond 80px to throw a card on the table.</li><li>Wild: a 4-color ring appears on the discard pile; pick a color.</li><li>The glowing ring marks whose turn it is. Orbit rings show the direction.</li><li>Top left leaves the room; Chat sits at the right.</li></ul></div>'); bx();
 };
 $("#pc").textContent = "CONNECTING…"; $("#start").disabled = true;
 connect();
