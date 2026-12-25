@@ -173,6 +173,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 const tg = window.Telegram && window.Telegram.WebApp;
 if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor("#e9ebee"); tg.setBackgroundColor && tg.setBackgroundColor("#e9ebee"); } catch (e) {} }
 const tu = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
+const GTOKEN = new URLSearchParams(location.search).get("u") || "";   // set when opened as a Telegram Game
 const MY = (tu && (tu.first_name || tu.username)) || "Guest";
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
@@ -242,11 +243,11 @@ const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function connect() {
   if (!location.host) { toast("Open this page from your server URL"); return; }
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/chess-ws");
-  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", name: MY, gid});
+  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", token: GTOKEN, name: MY, gid});
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } onMsg(d); };
   ws.onclose = () => setTimeout(connect, 1200);
 }
-function closeApp() { try { ws.onclose = null; ws.close(); } catch (e) {} if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200); }
+function closeApp() { try { ws.onclose = null; ws.close(); } catch (e) {} if (GTOKEN) document.body.innerHTML = '<p style="text-align:center;margin-top:40vh;font:600 18px sans-serif">You left the game.<br>Close this window.</p>'; else if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200); }
 function toast(t, cls, fn) { document.querySelectorAll(".toast").forEach(e => e.remove()); const e = document.createElement(cls ? "button" : "div"); e.className = "toast" + (cls ? " " + cls : ""); if (cls) e.innerHTML = t; else e.textContent = t; if (fn) e.onclick = () => { e.remove(); fn(); }; document.body.appendChild(e); setTimeout(() => e.remove(), cls ? 3200 : 2000); }
 
 /* ===== state ===== */
@@ -478,7 +479,7 @@ $("#bCancel").onclick = () => send({t: "cancel"});
 /* ===== drawer + panel ===== */
 function share() {
   if (!S) return; const text = "Join my chess game! Room " + S.code;
-  if (tg && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
+  if (tg && tg.initData && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
   else if (navigator.share) navigator.share({title: "Chess", text, url: S.link}).catch(() => {});
   else { try { navigator.clipboard.writeText(S.link); } catch (e) {} toast("Invite link copied"); }
 }
