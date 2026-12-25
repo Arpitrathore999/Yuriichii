@@ -63,7 +63,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     "setemoji", "revive", "open", "close",
     # ── Shop & Inventory System ──
     "shop", "store", "items", "buy", "gift", "inv", "inventory", 
-    "sell", "additem", "removeitem",
+    "sell", "additem", "removeitem", "update", "updateitem",
 
     # Economy admin/shop management
     "shopadd", "shopedit", "shopmedia", "shopremove",
