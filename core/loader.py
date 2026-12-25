@@ -10,7 +10,7 @@ def load_handlers():
         "handlers.logger", "handlers.whisper", "handlers.wordseek", "handlers.wordchain", 
         "handlers.wordgrid", "handlers.marriage", "handlers.sticker", "handlers.shop",
         "handlers.rpsgame", "handlers.mafiagame", "handlers.pixelbattle", "handlers.shadow_syndicate",
-        "handlers.uno", "handlers.chess", "handlers.carrom", "handlers.ludo,
+        "handlers.uno", "handlers.chess", "handlers.carrom", "handlers.ludo",
     ]
     for module_name in modules:
         try:
