@@ -4,6 +4,7 @@
 #  Wire-up lives in handlers/chess.py (configure(), create_room(), ws_handler).
 # --------------------------------------------------------------------------------
 import asyncio
+import base64
 import hashlib
 import hmac
 import json
@@ -339,6 +340,32 @@ def verify_init(init):
         if time.time() - int(parsed.get("auth_date", "0")) > 2 * 86400:
             return None
         return json.loads(parsed["user"])
+    except Exception:
+        return None
+
+
+def _game_sig(body):
+    key = hmac.new(b"ChessGame", CFG["token"].encode(), hashlib.sha256).digest()
+    return hmac.new(key, body.encode(), hashlib.sha256).hexdigest()
+
+
+def game_token(uid, name, uname, code):
+    """Signed identity for the Telegram Game version: a game page gets no initData."""
+    data = {"id": int(uid), "first_name": name, "username": uname or "", "room": code,
+            "exp": int(time.time()) + 86400}
+    body = base64.urlsafe_b64encode(json.dumps(data).encode()).decode()
+    return body + "." + _game_sig(body)
+
+
+def verify_game_token(token, code):
+    try:
+        body, sig = str(token).split(".", 1)
+        if not CFG["token"] or not hmac.compare_digest(sig, _game_sig(body)):
+            return None
+        data = json.loads(base64.urlsafe_b64decode(body))
+        if data["exp"] < time.time() or data["room"] != code:
+            return None
+        return data
     except Exception:
         return None
 
@@ -698,7 +725,8 @@ async def _run(fn, *a):
 
 # ============================== WEBSOCKET ==============================
 async def _join(ws, conn, d):
-    user = verify_init(d.get("init") or "")
+    user = verify_init(d.get("init") or "") or verify_game_token(
+        d.get("token") or "", str(d.get("room") or "").upper()[:12])
     if user:
         uid = int(user["id"])
         name = (user.get("first_name") or user.get("username") or "Player")[:24]
