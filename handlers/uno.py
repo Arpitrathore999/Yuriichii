@@ -5,16 +5,22 @@
 #  Files:   handlers/uno.py       <- this file
 #           core/uno_engine.py    <- uno_engine.py
 #           webapp/uno-game.html  <- uno-game.html
+#           webapp/uno-banner.jpg <- picture shown by /uno
 #  And add "handlers.uno" to the module list in core/loader.py.
 #
-#  Env (optional): UNO_APP_SHORT_NAME (default "uno"), UNO_BANNER_URL (image link)
+#  Telegram Game mode (header shows "<player> is playing a game"):
+#    @BotFather -> /newgame -> short name "unogame". Without it /uno sends the photo message.
+#  Env (optional): UNO_GAME_SHORT_NAME, UNO_WEB_URL (default: Railway public domain), UNO_APP_SHORT_NAME (default "uno"), UNO_BANNER_URL (image link)
 # --------------------------------------------------------------------------------
 
 import asyncio
+import json
 import logging
 import os
 from html import escape
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from aiohttp import web
 from pyrogram import filters
@@ -26,6 +32,7 @@ from core import uno_engine, webhub
 from core.bot import app
 from core.database import add_coins, add_xp, ensure_user
 from core.leaderboard import record_result
+from database.mongo import db
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +40,10 @@ PREFIXES = ["/", "!", "."]
 BOT_USERNAME = (getattr(config, "BOT_USERNAME", "") or "OutlawXmusicBot").lstrip("@")
 UNO_APP_SHORT_NAME = os.getenv("UNO_APP_SHORT_NAME", "uno")
 UNO_BANNER_URL = os.getenv("UNO_BANNER_URL", "")
+UNO_GAME_SHORT_NAME = os.getenv("UNO_GAME_SHORT_NAME", "unogame")
+_DOMAIN = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
+UNO_WEB_URL = (os.getenv("UNO_WEB_URL", "") or (f"https://{_DOMAIN}" if _DOMAIN else "")).rstrip("/")
+_GAME_ROOMS = {}  # (chat_id, message_id) of a game message -> room code
 OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
 
 # rank -> (coins, exp)
@@ -60,18 +71,81 @@ async def _ensure_record(uid: int, name: str):
         logger.warning("[UNO ensure_user] %s: %s", type(e).__name__, e)
 
 
-def build_invite_text(host_name: str, code: str) -> str:
-    return (
-        "<b>🃏 UNO</b>\n"
-        "Play UNO with friends! Classic card game with bots &amp; multiplayer.\n\n"
-        f"👑 Host: <b>{escape(host_name)}</b>\n"
-        f"🎟 Room: <code>{code}</code>\n\n"
-        "<b>🏆 Rewards</b> (2+ real players)\n"
-        "🥇 1st: <b>$1,000</b> + 200 EXP\n"
-        "🥈 2nd: <b>$500</b> + 150 EXP\n"
-        "🥉 3rd: <b>$250</b> + 100 EXP\n"
-        "4️⃣ 4th: 50 EXP"
-    )
+BANNER_FILE = Path(__file__).resolve().parent.parent / "webapp" / "uno-banner.jpg"
+
+
+async def _add_group_score(chat_id: int, uid: int, name: str, coins: int):
+    """Money won from UNO in one group -> the Top Players list of /uno."""
+    if db is None or not chat_id or not uid or coins <= 0:
+        return
+    try:
+        await db["uno_group_top"].update_one(
+            {"_id": f"{int(chat_id)}:{int(uid)}"},
+            {"$set": {"chat_id": int(chat_id), "user_id": int(uid), "name": name or "Player"},
+             "$inc": {"earned": int(coins)}},
+            upsert=True)
+    except Exception as e:
+        logger.warning("[UNO group top] %s: %s", type(e).__name__, e)
+
+
+async def build_top_text(chat_id: int) -> str:
+    rows = []
+    if db is not None:
+        try:
+            rows = await db["uno_group_top"].find({"chat_id": int(chat_id)}).sort("earned", -1).limit(10).to_list(length=10)
+        except Exception as e:
+            logger.warning("[UNO group top] %s: %s", type(e).__name__, e)
+    lines = "\n".join(f"{i}. {escape(r.get('name', 'Player')[:28])} – <b>{int(r.get('earned', 0))}</b>"
+                      for i, r in enumerate(rows, start=1))
+    return f"<blockquote><b>UNO</b>\n<b>Top Players</b>\n{lines or 'No winners yet, play the first game!'}</blockquote>"
+
+
+async def _bot_api(method: str, payload: dict):
+    def post():
+        req = Request(f"https://api.telegram.org/bot{config.BOT_TOKEN}/{method}",
+                      data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(req, timeout=20) as r:
+            return json.loads(r.read())
+    try:
+        return (await asyncio.to_thread(post)).get("result")
+    except Exception as e:
+        detail = e.read().decode(errors="ignore")[:200] if hasattr(e, "read") else e
+        print(f"[UNO game] {method}: {detail}", flush=True)
+        return None
+
+
+async def _send_game(message, text: str, code: str) -> bool:
+    """Send the real Telegram Game message and write the Top Players list into it."""
+    if not UNO_WEB_URL:
+        print("[UNO game] no public URL, set UNO_WEB_URL", flush=True)
+        return False
+    payload = {"chat_id": message.chat.id, "game_short_name": UNO_GAME_SHORT_NAME,
+               "reply_markup": {"inline_keyboard": [[{"text": "Play UNO", "callback_game": {}}]]}}
+    if getattr(message, "is_topic_message", False) and getattr(message, "message_thread_id", None):
+        payload["message_thread_id"] = message.message_thread_id
+    sent = await _bot_api("sendGame", payload)
+    if not sent:
+        return False
+    _GAME_ROOMS[(message.chat.id, sent["message_id"])] = code
+    await _bot_api("editMessageText", {
+        "chat_id": message.chat.id, "message_id": sent["message_id"], "text": text,
+        "parse_mode": "HTML", "reply_markup": payload["reply_markup"]})
+    return True
+
+
+@app.on_callback_query(filters.create(lambda _, __, q: q.game_short_name == UNO_GAME_SHORT_NAME), group=-5)
+async def uno_game_button(_, query):
+    """"Play UNO" on a game message: open the room as this user."""
+    user, msg = query.from_user, query.message
+    chat_id = msg.chat.id if msg else None
+    key = (chat_id, msg.id if msg else 0)
+    code = _GAME_ROOMS.get(key)
+    if code not in uno_engine.ROOMS:   # expired or bot restarted
+        code = uno_engine.create_room(chat_id=chat_id, host_uid=user.id).code
+        _GAME_ROOMS[key] = code
+    token = uno_engine.game_token(user.id, (user.first_name or "Player")[:24], user.username, code)
+    await query.answer(url=f"{UNO_WEB_URL}/uno?" + urlencode({"room": code, "u": token}))
+    query.stop_propagation()
 
 
 @app.on_message(filters.command("uno", prefixes=PREFIXES))
@@ -81,18 +155,18 @@ async def uno_command(_, message: Message):
     room = uno_engine.create_room(chat_id=message.chat.id, host_uid=uid)
     url = uno_engine.invite_link(room.code)
     kb = InlineKeyboardMarkup([[InlineKeyboardButton("Play UNO", url=url)]])
-    host = message.from_user.first_name if message.from_user else "Player"
-    text = build_invite_text(host, room.code)
-    try:
-        if UNO_BANNER_URL:
-            await message.reply_photo(UNO_BANNER_URL, caption=text,
-                                      parse_mode=ParseMode.HTML, reply_markup=kb)
-        else:
-            await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb,
-                                     disable_web_page_preview=True)
-    except Exception as e:
-        logger.warning("[UNO] send failed: %s: %s", type(e).__name__, e)
-        await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+    text = await build_top_text(message.chat.id)
+    if await _send_game(message, text, room.code):
+        return
+    photo = UNO_BANNER_URL or (str(BANNER_FILE) if BANNER_FILE.exists() else "")
+    if photo:
+        try:
+            # show_caption_above_media: list on top, picture under it, then the button
+            return await message.reply_photo(photo, caption=text, parse_mode=ParseMode.HTML,
+                                             show_caption_above_media=True, reply_markup=kb)
+        except Exception as e:
+            logger.warning("[UNO] photo failed: %s: %s", type(e).__name__, e)
+    await message.reply_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
 
 
 async def _record_leaderboard(ranking: list):
@@ -144,6 +218,7 @@ async def finish_game(chat_id, ranking: list, game_id: str = None, rewards: bool
                 try:
                     if coins:
                         await add_coins(uid, coins)
+                        await _add_group_score(chat_id, uid, name, coins)
                     if exp:
                         await add_xp(uid, exp)
                 except Exception as e:
