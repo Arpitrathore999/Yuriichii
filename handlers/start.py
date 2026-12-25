@@ -1,7 +1,7 @@
 # --------------------------------------------------------------------------------
 #  Elara AI Bot © 2026
 #  handlers/start.py — Rich HTML + Tables + 3 Prefixes + Inline Image
-#  ✅ UPDATED: All 12 games, Removed trailing emojis from Welcome Keyboard
+#  ✅ UPDATED: All 13 games, Removed trailing emojis from Welcome Keyboard
 # --------------------------------------------------------------------------------
 
 PREFIXES = ["/", "!", "."]
@@ -316,6 +316,7 @@ def _rich_management() -> str:
 <tr><td>🚨 <b>ʀᴇᴘᴏʀᴛꜱ</b></td><td>ᴜꜱᴇʀ ʀᴇᴘᴏʀᴛꜱ</td></tr>
 <tr><td>⚠️ <b>ᴡᴀʀɴɪɴɢꜱ</b></td><td>ᴡᴀʀɴ ꜱʏꜱᴛᴇᴍ</td></tr>
 <tr><td>🏷️ <b>ᴛᴀɢ</b></td><td>ᴛᴀɢ ᴀʟʟ ᴍᴇᴍʙᴇʀꜱ</td></tr>
+<tr><td>🌙 <b>ɴɪɢʜᴛ ᴍᴏᴅᴇ</b></td><td>ᴛɪᴍᴇ ᴘᴇ ɢʀᴏᴜᴘ ʟᴏᴄᴋ</td></tr>
 </table>
 </details>
 
@@ -407,6 +408,17 @@ def _rich_locks() -> str:
 <tr><td><code>.locktypes</code></td><td>ꜱᴀᴀʀᴇ ᴛʏᴘᴇꜱ ʟɪꜱᴛ</td></tr>
 <tr><td><code>.lockwarns on/off</code></td><td>ᴡᴀʀɴ ᴛᴏɢɢʟᴇ</td></tr>""",
         "🔐 ᴛʏᴘᴇꜱ: <code>stickers</code> <code>gif</code> <code>text</code> <code>photo</code> <code>video</code> <code>music</code> <code>files</code> <code>voice msg</code> <code>video msg</code> <code>link</code> <code>all</code>"
+    )
+
+
+def _rich_night() -> str:
+    return _management_page(
+        "ɴɪɢʜᴛ ᴍᴏᴅᴇ",
+        "ʀᴏᴢ ᴛɪᴍᴇ ᴘᴇ ɢʀᴏᴜᴘ ʙᴀɴᴅ ᴀᴜʀ ᴋʜᴜʟᴇɢᴀ (IST). ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.nightmode 23:00 06:00</code></td><td>ᴛɪᴍɪɴɢ ꜱᴇᴛ ᴋᴀʀᴏ</td></tr>
+<tr><td><code>.nightmode</code></td><td>ᴄᴜʀʀᴇɴᴛ ᴛɪᴍɪɴɢ</td></tr>
+<tr><td><code>.nightmode off</code></td><td>ʙᴀɴᴅ ᴋᴀʀᴏ</td></tr>""",
+        "🔐 ʙᴏᴛ ᴋᴏ ʙᴀɴ ᴜꜱᴇʀꜱ ʏᴀ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ ʀɪɢʜᴛ ᴅᴏ."
     )
 
 
@@ -529,6 +541,7 @@ def _rich_games() -> str:
 <tr><td>🔠 <b>ᴡᴏʀᴅ ɢʀɪᴅ</b></td><td>ꜰɪɴᴅ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ ɪɴ ᴀ ɢʀɪᴅ</td></tr>
 <tr><td>🎴 <b>ᴜɴᴏ</b></td><td>ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
 <tr><td>♟ <b>ᴄʜᴇꜱꜱ</b></td><td>ᴍɪɴɪ ᴀᴘᴘ ᴄʜᴇꜱꜱ ᴡɪᴛʜ ʀᴀᴛɪɴɢꜱ</td></tr>
+<tr><td>🎯 <b>ᴄᴀʀʀᴏᴍ</b></td><td>1ᴠ1 / 2ᴠ2 ᴄᴀʀʀᴏᴍ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
 </table>
 </details>
 
@@ -735,6 +748,18 @@ def _rich_game_uno() -> str:
     )
 
 
+def _rich_game_carrom() -> str:
+    return _game_page(
+        "🎯 ᴄᴀʀʀᴏᴍ",
+        "ᴘʟᴀʏ ᴄᴀʀʀᴏᴍ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — 1ᴠ1 ᴏʀ 2ᴠ2, ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>/carrom</code></td><td>ꜰʀᴇᴇ ᴛᴀʙʟᴇ</td></tr>
+<tr><td><code>/carrom &lt;amount&gt;</code></td><td>ʙᴇᴛ ᴛᴀʙʟᴇ</td></tr>
+<tr><td>ᴛᴀᴘ <b>ᴊᴏɪɴ ᴛᴀʙʟᴇ</b></td><td>ᴘʟᴀʏ ᴏʀ ᴡᴀᴛᴄʜ ɪɴ ᴛʜᴇ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
+<tr><td><code>/leaders</code></td><td>ᴛᴀᴘ 🎯 ᴄᴀʀʀᴏᴍ ꜰᴏʀ ᴛʜᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
+        "🏆 ꜰʀᴇᴇ ᴡɪɴ: 500 $ + 100 ᴇxᴘ • ʟᴏꜱᴇ: 50 ᴇxᴘ • ʙᴇᴛ ᴛᴀʙʟᴇ: ᴡɪɴɴᴇʀ ᴛᴀᴋᴇꜱ ᴛʜᴇ ᴘᴏᴛ (10% ꜰᴇᴇ)"
+    )
+
+
 def _rich_game_chess() -> str:
     return _game_page(
         "♟ ᴄʜᴇꜱꜱ",
@@ -789,7 +814,7 @@ _HELP_KB = InlineKeyboardMarkup([
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [
-        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (12)", callback_data="elara:games",
+        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (13)", callback_data="elara:games",
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [InlineKeyboardButton("⌯ ʜᴏᴍᴇ ⌯", callback_data="elara:home",
@@ -820,6 +845,10 @@ _MANAGEMENT_KB = InlineKeyboardMarkup([
         InlineKeyboardButton("🚨 ʀᴇᴘᴏʀᴛꜱ", callback_data="elara:mg_reports",
                              style=enums.ButtonStyle.DANGER),
         InlineKeyboardButton("⚠️ ᴡᴀʀɴꜱ", callback_data="elara:mg_warnings",
+                             style=enums.ButtonStyle.PRIMARY),
+    ],
+    [
+        InlineKeyboardButton("🌙 ɴɪɢʜᴛ ᴍᴏᴅᴇ", callback_data="elara:mg_night",
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [
@@ -854,7 +883,7 @@ def _mg_subpage_kb() -> InlineKeyboardMarkup:
     ])
 
 
-# 🎮 GAMES KEYBOARD — All 12 games
+# 🎮 GAMES KEYBOARD — All 13 games
 _GAMES_KB = InlineKeyboardMarkup([
     [
         InlineKeyboardButton("🎯 ᴡᴏʀᴅꜱᴇᴇᴋ", callback_data="elara:game_wordseek",
@@ -891,6 +920,10 @@ _GAMES_KB = InlineKeyboardMarkup([
                              style=enums.ButtonStyle.SUCCESS),
         InlineKeyboardButton("♟ ᴄʜᴇꜱꜱ", callback_data="elara:game_chess",
                              style=enums.ButtonStyle.PRIMARY),
+    ],
+    [
+        InlineKeyboardButton("🎯 ᴄᴀʀʀᴏᴍ", callback_data="elara:game_carrom",
+                             style=enums.ButtonStyle.DANGER),
     ],
     [
         InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="elara:help",
@@ -1090,9 +1123,9 @@ async def games_handler(_, message: Message):
     r"^elara:(home|help|about|social|ai|economy|management|games|"
     r"game_wordseek|game_wordchain|game_ttt|game_hack|game_card|"
     r"game_rps|game_mafia|game_pixel|game_shadow|"
-    r"game_wordgrid|game_uno|game_chess|"
+    r"game_wordgrid|game_uno|game_chess|game_carrom|"
     r"mg_admin|mg_bans|mg_filters|mg_greetings|mg_locks|mg_pins|"
-    r"mg_purges|mg_reports|mg_warnings|mg_tag|close)$"
+    r"mg_purges|mg_reports|mg_warnings|mg_tag|mg_night|close)$"
 ))
 async def cb(_, q: CallbackQuery):
     d = q.data.split(":", 1)[1]
@@ -1161,6 +1194,7 @@ async def cb(_, q: CallbackQuery):
         "game_wordgrid":  _rich_game_wordgrid,
         "game_uno":       _rich_game_uno,
         "game_chess":     _rich_game_chess,
+        "game_carrom":    _rich_game_carrom,
     }
 
     if d in game_pages:
@@ -1179,6 +1213,7 @@ async def cb(_, q: CallbackQuery):
         "mg_reports":   _rich_reports,
         "mg_warnings":  _rich_warnings,
         "mg_tag":       _rich_tag,
+        "mg_night":     _rich_night,
     }
 
     if d in management_pages:
