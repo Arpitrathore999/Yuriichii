@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Chess</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#161512">
+<meta name="theme-color" content="#e9ebee">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
 /* piece artwork: Cburnett set (BSD / GPL / CC BY-SA), the same style lichess uses */
@@ -106,6 +106,40 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 .toast.chat{background:#33312e;text-align:left;display:flex;gap:8px;align-items:center;cursor:pointer}.toast.chat i{width:10px;height:10px;border-radius:50%;background:#ff2b2b;flex:none}
 @keyframes tin{from{opacity:0;transform:translate(-50%,-8px)}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* ===== light look ===== */
+:root{color-scheme:light;--bg:#eceef1;--bar:#e9ebee;--bar2:#fff;--ink:#23262d;--mute:#737985;--acc:#3f8f4e;--band:#56678f}
+.bar{height:62px;border-block:1px solid #d3d6dc}
+.on{border-color:var(--bar)}
+.rt{background:var(--acc);color:#fff;border-radius:5px;padding:1px 7px;font-size:12px;font-weight:700}
+.dh .rt,.host .rt{background:none;color:var(--mute);padding:0}
+.ck{background:#fff;color:#8a909b;border:1px solid #d3d6dc;font-family:system-ui,sans-serif;font-size:23px}
+.bar.act{background:#fff}.bar.act .ck{background:#23262d;color:#fff;border-color:#23262d}
+.cap .pc{filter:drop-shadow(0 0 1px #0006)}
+.strip{background:#f6f7f8;border-bottom:1px solid #d3d6dc}.ms{color:#3b404a}.ms .mn{color:#9aa0aa}.ms .mv.cur{background:var(--band);color:#fff}
+.stage{background:var(--band)}
+.bwrap{border-radius:0;box-shadow:0 8px 22px #0005}
+.co{font-size:calc(var(--bs)/8*.21)}
+.sq.last::before{background:#6f86c433;border:2px dashed #4f68b0}
+.sq.sel::before{background:#3f8f4e55;border:3px solid #2e7d3f}
+.sq.pm::before{background:#d9822b66}
+.pc.b{--pf:#1f2126}
+.acts{background:var(--bar);border-top:1px solid #d3d6dc}.ab{color:#4a505b}.ab:disabled{color:#b4b9c2}.ab:active:not(:disabled){background:#dadde2}
+.cdot{border-color:var(--bar)}
+.dlg{background:#0003}
+.card{background:#1c1e24f2;border-color:#ffffff22;color:#f3f4f6}.card p,.card .lab,.card .cap{color:#b9bfca}.card .lab b{color:#fff}
+.card .rt{color:#b9bfca}.card .chip,.card .cb,.card .big.alt{background:#ffffff17;color:#fff}.card .chip.on2,.card .big{background:var(--acc);color:#fff}.card .big.alt{background:#ffffff17}
+.card .sum{background:#0005}.card .big:disabled{background:#ffffff17;color:#8d93a0}
+.drawer{background:#f3f4f6;color:var(--ink)}.dh{background:#dfe2e7}.di{color:#2f333b;border-color:#dcdfe4}.sw i.on4{border-color:#23262d}
+.panel{left:auto;top:0;width:82%;max-width:380px;border-radius:0;background:#f6f7f8;padding-top:var(--sat);animation:side .2s ease-out;box-shadow:-8px 0 24px #0004}
+@keyframes side{from{transform:translateX(100%)}}
+.tabs{background:var(--bar);border-radius:0}.tabs button{color:var(--mute)}.tabs button.t{color:var(--ink)}.tabs .cdot{border-color:var(--bar)}
+.nt td{border-color:#e0e2e7;text-align:center}.nt td:first-child{color:#9aa0aa}
+.msg{background:#e4e6ea}.msg.me{background:#cfe6d3}.msg em{color:#6b7280}
+.cin{background:var(--bar)}.cin input{background:#fff;color:var(--ink);border:1px solid #d3d6dc}.cin button{color:#fff}
+.pcard{background:#e4e6ea}.empty{color:#8a909b}
+.toast.chat{background:#1c1e24}
+.wt{color:var(--mute);font-size:14px}
 </style>
 </head>
 <body>
@@ -128,6 +162,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
     <button class="ab" id="bResign"><svg viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5"/></svg>Resign</button>
     <button class="ab" id="bDraw"><span class="half">½</span>Draw</button>
     <button class="ab" id="bCancel"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/></svg>Cancel</button>
+    <button class="ab" id="bMoves"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M3 6h.01M3 12h.01M3 18h.01"/></svg>Moves</button>
     <button class="ab" id="bChat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg>Chat<span class="cdot hide" id="cdot">0</span></button>
   </div>
 </div>
@@ -136,7 +171,7 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;touch-
 <script>
 "use strict";
 const tg = window.Telegram && window.Telegram.WebApp;
-if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor("#161512"); tg.setBackgroundColor && tg.setBackgroundColor("#161512"); } catch (e) {} }
+if (tg) { try { tg.ready(); tg.expand(); tg.setHeaderColor && tg.setHeaderColor("#e9ebee"); tg.setBackgroundColor && tg.setBackgroundColor("#e9ebee"); } catch (e) {} }
 const tu = tg && tg.initDataUnsafe && tg.initDataUnsafe.user;
 const MY = (tu && (tu.first_name || tu.username)) || "Guest";
 const $ = s => document.querySelector(s);
@@ -146,26 +181,57 @@ const AVC = ["#7b5cd6", "#d6558a", "#2a9d8f", "#c77d1a", "#4a7bd0"];
 const ls = { get(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
 
 /* ===== themes ===== */
-const THEMES = {brown: ["#f0d9b5", "#b58863"], green: ["#eeeed2", "#769656"], blue: ["#dee3e6", "#8ca2ad"], gray: ["#d4d4d4", "#848484"], purple: ["#e6e0f2", "#8d79b6"]};
-let theme = ls.get("chess_theme", "brown"); if (!THEMES[theme]) theme = "brown";
-function applyTheme() { document.documentElement.style.setProperty("--lt", THEMES[theme][0]); document.documentElement.style.setProperty("--dk", THEMES[theme][1]); ls.set("chess_theme", theme); }
+const THEMES = {silver: ["#e6e8eb", "#9aa0ab"], brown: ["#f0d9b5", "#b58863"], green: ["#eeeed2", "#769656"], blue: ["#dee3e6", "#8ca2ad"], gray: ["#d4d4d4", "#848484"], purple: ["#e6e0f2", "#8d79b6"]};
+let theme = ls.get("chess_look", "silver"); if (!THEMES[theme]) theme = "silver";
+function applyTheme() { document.documentElement.style.setProperty("--lt", THEMES[theme][0]); document.documentElement.style.setProperty("--dk", THEMES[theme][1]); ls.set("chess_look", theme); }
 applyTheme();
 
-/* ===== sound (synthesized wood clicks) ===== */
-let AC = null, muted = ls.get("chess_mute", "0") === "1";
-addEventListener("pointerdown", () => { try { AC = AC || new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume(); } catch (e) {} });
-function tone(f, d, type, v, at, to) { if (muted || !AC) return; const t = AC.currentTime + (at || 0), o = AC.createOscillator(), g = AC.createGain(); o.type = type || "sine"; o.frequency.setValueAtTime(f, t); if (to) o.frequency.exponentialRampToValueAtTime(to, t + d); g.gain.setValueAtTime(v || .15, t); g.gain.exponentialRampToValueAtTime(.001, t + d); o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + d + .02); }
-function noise(d, v, hp, at) { if (muted || !AC) return; const n = AC.sampleRate * d | 0, b = AC.createBuffer(1, n, AC.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2); const s = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = b; f.type = "bandpass"; f.frequency.value = hp || 1200; g.gain.value = v; s.connect(f); f.connect(g); g.connect(AC.destination); s.start(AC.currentTime + (at || 0)); }
+/* ===== sound: wooden pieces on a wooden board, built in code (no audio files) ===== */
+let AC = null, OUT = null, muted = ls.get("chess_mute", "0") === "1";
+function audio() {
+  if (!AC) { AC = new (window.AudioContext || window.webkitAudioContext)(); OUT = AC.createDynamicsCompressor(); OUT.connect(AC.destination); }
+  if (AC.state === "suspended") AC.resume();
+  return AC;
+}
+addEventListener("pointerdown", () => { try { audio(); } catch (e) {} });
+// a knock = a few fast-fading resonances plus a very short click
+function knock(at, vol, pitch, body) {
+  if (muted || !AC) return;
+  const sr = AC.sampleRate, n = sr * .16 | 0, buf = AC.createBuffer(1, n, sr), a = buf.getChannelData(0);
+  const modes = [[190, .9, .035], [430, .7, .022], [1050, .45, .011], [2300, .25, .005]];
+  let low = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; let v = 0;
+    for (const [f, g, d] of modes) v += g * Math.sin(2 * Math.PI * f * pitch * t) * Math.exp(-t / (d * body));
+    low += .45 * ((Math.random() * 2 - 1) - low);
+    a[i] = (v * .42 + low * Math.exp(-t / .0025) * .9) * Math.min(1, t / .0006);
+  }
+  const s = AC.createBufferSource(), g = AC.createGain();
+  s.buffer = buf; s.playbackRate.value = .97 + Math.random() * .06; g.gain.value = vol;
+  s.connect(g); g.connect(OUT); s.start(AC.currentTime + (at || 0));
+}
+// soft bell for alerts
+function bell(f, at, vol, len) {
+  if (muted || !AC) return;
+  const t = AC.currentTime + (at || 0);
+  [[1, 1], [2.01, .28], [3.02, .1]].forEach(([m, k]) => {
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.frequency.value = f * m; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol * k, t + .008);
+    g.gain.exponentialRampToValueAtTime(.0001, t + len / m); o.connect(g); g.connect(OUT); o.start(t); o.stop(t + len + .05);
+  });
+}
 const SFX = {
-  move() { noise(.07, .9, 900); tone(180, .06, "triangle", .3, 0, 90); },
-  capture() { noise(.11, 1.2, 700); tone(130, .12, "triangle", .38, 0, 70); tone(240, .05, "square", .05); },
-  castle() { SFX.move(); setTimeout(SFX.move, 130); },
-  check() { tone(740, .11, "sine", .16); tone(988, .16, "sine", .13, .09); },
-  start() { [392, 523, 659].forEach((f, i) => tone(f, .14, "triangle", .15, i * .09)); },
-  over() { [523, 440, 349, 262].forEach((f, i) => tone(f, .24, "triangle", .17, i * .15)); },
-  win() { [523, 659, 784, 1047].forEach((f, i) => tone(f, .2, "triangle", .18, i * .12)); },
-  note() { tone(880, .07, "sine", .11); tone(1175, .1, "sine", .09, .07); },
-  err() { tone(150, .14, "square", .08); }, tick() { tone(1000, .025, "square", .035); }
+  move() { knock(0, .9, 1, 1); },
+  capture() { knock(0, 1, 1.45, .7); knock(.045, 1, .78, 1.4); },
+  castle() { knock(0, .85, 1, 1); knock(.13, .95, .9, 1.1); },
+  check() { bell(880, .04, .2, .35); bell(1175, .13, .18, .45); },
+  start() { [392, 523, 659].forEach((f, i) => bell(f, i * .09, .16, .5)); },
+  over() { [523, 415, 330].forEach((f, i) => bell(f, i * .17, .18, .7)); },
+  win() { [523, 659, 784, 1047].forEach((f, i) => bell(f, i * .11, .18, .6)); },
+  note() { bell(988, 0, .1, .22); bell(1319, .08, .09, .3); },
+  err() { knock(0, .5, .5, .8); knock(.09, .5, .45, .8); },
+  tick() { knock(0, .25, 2.4, .35); },
+  low() { bell(1047, 0, .16, .18); bell(1047, .2, .16, .18); }
 };
 
 /* ===== connection ===== */
@@ -240,13 +306,14 @@ function capturedHTML(c) {
 }
 function barHTML(c, idx) {
   const p = seatOf(c);
-  return avatar(p, c === "w" ? 0 : 1, true) + '<div class="who"><div class="nm">' + (p ? esc(p.name) + '<span class="rt">' + p.rating + '</span>' : '<span class="rt">Waiting for opponent…</span>') + '</div><div class="cap">' + (p && S.phase !== "setup" && S.phase !== "wait" ? capturedHTML(c) : "") + '</div></div>' + (p || S.phase === "play" ? '<div class="ck" id="ck' + c + '">--:--</div>' : "");
+  return avatar(p, c === "w" ? 0 : 1, true) + '<div class="who"><div class="nm">' + (p ? esc(p.name) + '<span class="rt">' + p.rating + '</span>' : '<span class="wt">Waiting for opponent…</span>') + '</div><div class="cap">' + (p && S.phase !== "setup" && S.phase !== "wait" ? capturedHTML(c) : "") + '</div></div>' + (p || S.phase === "play" ? '<div class="ck" id="ck' + c + '">--:--</div>' : "");
 }
 function fmt(ms) {
   if (ms < 10000) return Math.floor(ms / 1000) + "." + Math.floor(ms % 1000 / 100);
   const s = Math.ceil(ms / 1000), h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
   return (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(x).padStart(2, "0");
 }
+let warned = "";
 function tickClocks() {
   if (!S) return;
   ["w", "b"].forEach(c => {
@@ -254,7 +321,10 @@ function tickClocks() {
     let ms = S.clock[c]; if (S.clock.run === c) ms -= Date.now() - S.recv; ms = Math.max(0, ms);
     if (S.phase === "wait" || S.phase === "setup") ms = S.contract.mins * 60000;
     const t = fmt(ms); if (el.textContent !== t) el.textContent = t;
-    el.classList.toggle("low", S.phase === "play" && S.clock.run === c && ms < 20000);
+    const low = S.phase === "play" && S.clock.run === c && ms < 20000;
+    el.classList.toggle("low", low);
+    if (low && c === S.me && warned !== S.code + S.contract.mins) { warned = S.code + S.contract.mins; SFX.low(); }
+    if (S.phase !== "play") warned = "";
   });
 }
 setInterval(tickClocks, 100);
@@ -347,7 +417,8 @@ function applyLocal(f, t, pr) {
 }
 function doMove(f, t, pr, anim) {
   S0 = JSON.parse(JSON.stringify(S)); const cap = S.board[t] !== ".";
-  (cap ? SFX.capture : SFX.move)(); haptic(cap ? "medium" : "light");
+  const castle = S.board[f].toUpperCase() === "K" && Math.abs((t & 7) - (f & 7)) === 2;
+  (castle ? SFX.castle : cap ? SFX.capture : SFX.move)(); haptic(cap ? "medium" : "light");
   applyLocal(f, t, pr); skipAnim = S.plies; selSq = -1; render();
   if (anim) animateMove(f, t);
   send({t: "move", from: f, to: t, promo: pr || ""});
@@ -425,6 +496,7 @@ $("#menuL").onclick = () => {
   $("#dOut").onclick = closeApp;
 };
 $("#bChat").onclick = () => openPanel("chat");
+$("#bMoves").onclick = () => openPanel("notation");
 $("#eye").onclick = () => openPanel("watch");
 $("#ms").onclick = () => openPanel("notation");
 function openPanel(t) {
