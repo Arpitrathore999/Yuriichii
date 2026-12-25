@@ -163,7 +163,7 @@ class Room:
             "hand": s.players[me].hand if 0 <= me < len(s.players) else [],
             "top": s.disc[-1] if s.disc else None, "color": s.color, "dir": s.dir, "pend": s.pend, "pt": s.pt,
             "turn": s.turn, "left": max(0, int((s.deadline - now) * 1000)) if s.phase == "play" else 0,
-            "TL": TURN_SEC * 1000, "drawn": s.drawn, "deckN": len(s.dk), "log": s.log[-60:], "chat": s.chat[-40:], "chatN": s.chatn,
+            "TL": TURN_SEC * 1000, "drawn": s.drawn, "auto": getattr(s, "auto", False), "deckN": len(s.dk), "log": s.log[-60:], "chat": s.chat[-40:], "chatN": s.chatn,
             "specs": len(s.specs), "results": s.results, "rewards": s.rewards,
         }
 
@@ -295,7 +295,7 @@ class Room:
     def start_turn(s):
         s.gen += 1
         g = s.gen
-        s.drawn = False
+        s.drawn = s.auto = False
         p = s.players[s.turn]
         s.deadline = time.time() + TURN_SEC
         s.sync()
@@ -427,11 +427,16 @@ class Room:
         if s.pend > 0:
             s.take_pending(pi)
             return s.end_turn()
+        before = len(p.hand)
         s.draw_n(pi, 1)
         s.drawn = True
+        # nothing to play after drawing: the turn passes by itself
+        s.auto = len(p.hand) == before or not s.playable(p.hand[-1], p.hand)
         s.add_log(p.name + " drew a card.")
         s.emit({"t": "ev", "k": "draw", "p": pi, "n": 1})
         s.sync()
+        if s.auto:
+            asyncio.get_running_loop().call_later(1.2, s._auto_pass, s.gen)
 
     def pass_turn(s, uid):
         pi = s.idx(uid)
@@ -439,6 +444,12 @@ class Room:
             return
         s.players[pi].strikes = 0
         s.add_log(s.players[pi].name + " passed.")
+        s.end_turn()
+
+    def _auto_pass(s, g):
+        if g != s.gen or s.phase != "play" or not s.drawn:
+            return
+        s.add_log(s.players[s.turn].name + " passed.")
         s.end_turn()
 
     def call_uno(s, uid):
