@@ -27,14 +27,14 @@ RC, RS, PR = 16.0, 22.0, 33.0   # coin, striker, pocket radius
 POCKETS = [(36.0, 36.0), (W - 36.0, 36.0), (36.0, W - 36.0), (W - 36.0, W - 36.0)]   # = the drawn holes
 PK2 = PR * PR
 DT = 1.0 / 120.0
-FR = 0.992                      # per-step velocity damping
-STOP2 = 36.0                    # stop below speed 6
-VMAX = 1600.0
+FR = 0.990                      # per-step velocity damping
+STOP2 = 100.0                   # stop below speed 10
+VMAX = 2400.0
 E_COIN, E_WALL = 0.92, 0.72
 BASE_Y = W - 100.0              # striker baseline (local frame: own side is the bottom)
-BASE_X0, BASE_X1 = 130.0, W - 130.0
+BASE_X0, BASE_X1 = 150.0, W - 150.0
 STRIKER = 100
-K_FRIC = 0.9638                 # -ln(FR) / DT
+K_FRIC = 1.206                 # -ln(FR) / DT
 
 TURN_SECS = 30
 WIN_SCORE = 25
@@ -174,6 +174,17 @@ def free_pos(coins, sd, pos):
             if 0.0 <= p <= 1.0 and ok(p):
                 return p
     return pos
+
+
+def blocked(coins, sd, pos):
+    """True when a coin lies under the striker at this baseline position."""
+    x = BASE_X0 + min(1.0, max(0.0, pos)) * (BASE_X1 - BASE_X0)
+    for c in coins:
+        if c[4]:
+            lx, ly = g2l(sd, c[2] - C, c[3] - C)
+            if (x - lx - C) ** 2 + (BASE_Y - ly - C) ** 2 < (RS + RC) ** 2:
+                return True
+    return False
 
 
 def make_bodies(coins, sd, pos, ang, pw):
@@ -554,7 +565,7 @@ class Room:
         s.turn_end = time.time() + TURN_SECS
         loop = asyncio.get_running_loop()
         if seat.bot or seat.afk >= 2:
-            loop.call_later(random.uniform(1.2, 2.0), lambda: asyncio.ensure_future(s._bot_move(g)))
+            loop.call_later(random.uniform(0.6, 1.0), lambda: asyncio.ensure_future(s._bot_move(g)))
         else:
             loop.call_later(TURN_SECS + 0.3, s._timeout, g)
         s.sync()
@@ -582,6 +593,7 @@ class Room:
         elif d == "easy":
             pick = random.randint(0, min(3, len(cands) - 1))
         _, pos, ang, pw = cands[pick]
+        pos = free_pos(s.coins, sd, pos)
         sa, sp = NOISE[d]
         ang += random.gauss(0, sa)
         pw = min(1.0, max(0.18, pw * (1 + random.gauss(0, sp))))
@@ -592,6 +604,7 @@ class Room:
     def shoot(s, uid, ws, d):
         idx = s.seat_of(uid)
         if s.phase != "play" or s.busy or idx < 0 or idx != s.turn:
+            _push(ws, {"t": "nak"})
             return s.err(ws, "Not your turn")
         try:
             pos, ang, pw = float(d.get("pos")), float(d.get("ang")), float(d.get("pw"))
@@ -601,8 +614,10 @@ class Room:
             return
         ang = min(-0.1, max(-math.pi + 0.1, ang)) if math.sin(ang) > -0.1 else ang
         s.seats[idx].afk = 0
-        if abs(free_pos(s.coins, s.sides()[idx], pos) - min(1.0, max(0.0, pos))) > 1e-9:
-            s.err(ws, "Moved to a free spot")
+        pos = min(1.0, max(0.0, pos))
+        if blocked(s.coins, s.sides()[idx], pos):
+            _push(ws, {"t": "nak"})
+            return s.err(ws, "A coin is under the striker. Move it first")
         asyncio.ensure_future(s._do_shot(idx, pos, ang, min(1.0, max(0.05, pw))))
 
     async def _do_shot(s, idx, pos, ang, pw):
@@ -614,8 +629,9 @@ class Room:
         start = [[b[0], b[1], b[2], b[3], b[7]] for b in bodies]
         s.emit({"t": "shot", "by": idx, "b": start})
         s.sync()
+        t0 = time.monotonic()
         steps, ev = await asyncio.get_running_loop().run_in_executor(None, simulate, bodies)
-        await asyncio.sleep(steps * DT + 0.45)
+        await asyncio.sleep(max(0.0, steps * DT + 0.3 - (time.monotonic() - t0)))
         if s.code not in ROOMS or s.phase != "play":
             return
         for b in bodies:
@@ -643,9 +659,9 @@ class Room:
         pk = [i for i in ids if i != STRIKER]
         own = [i for i in pk if s.coins[i][1] == t]
         opp = [i for i in pk if s.coins[i][1] == 1 - t]
-        cont, note = False, ""
+        cont = False
+        was = s.q
         if sin:
-            note = "foul"
             for i in pk:
                 s._return(i)
             if not pk and s.down[t]:
@@ -669,6 +685,15 @@ class Room:
                     s._return(0)
                     s.q = None
             cont = cont or bool(own)
+        qev = None
+        if s.q and s.q[0] == "covered" and not (was and was[0] == "covered"):
+            qev = "covered"
+        elif s.q and s.q[0] == "pending" and not was:
+            qev = "pending"
+        elif s.coins[0][4] and (0 in pk or (was and was[0] == "pending")):
+            qev = "returned"
+        if qev:
+            s.emit({"t": "ev", "k": "queen", "s": qev, "tm": t})
         s.combo = s.combo + 1 if (cont and not sin) else 0
         s.emit({"t": "ev", "k": "foul" if sin else ("pocket" if pk else "miss"), "by": idx})
         if s.combo >= 2:
