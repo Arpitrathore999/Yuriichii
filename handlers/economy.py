@@ -584,6 +584,31 @@ async def economy_rob(_, message):
         parse_mode=ParseMode.HTML,
     )
 
+    await _notify_robbed(message, target, result.get("gross", amount))
+
+
+async def _notify_robbed(message, target, stolen):
+    """DM the victim. Fails quietly if they never started the bot or blocked it."""
+    if getattr(target, "is_bot", False):
+        return
+    thief = message.from_user
+    group = _esc(message.chat.title or "Private chat")
+    if message.chat.username:
+        group = f'<a href="https://t.me/{message.chat.username}">{group}</a>'
+    try:
+        await app.send_message(
+            target.id,
+            "💸 <b>Yᴏᴜ Wᴇʀᴇ Rᴏʙʙᴇᴅ</b>\n\n"
+            f"👤 <b>Tʜɪᴇꜰ:</b> 👤 {_mention(thief.id, _name(thief))}\n"
+            f"💰 <b>Aᴍᴏᴜɴᴛ Sᴛᴏʟᴇɴ:</b> ${int(stolen)}\n"
+            f"📍 <b>Gʀᴏᴜᴘ:</b> {group}",
+            parse_mode=ParseMode.HTML,
+            disable_web_page_preview=True,
+        )
+    except Exception as e:
+        print(f"[ROB DM] {type(e).__name__}: {e}", flush=True)
+
+
 
 # ─── Wallet ───────────────────────────────────────────────────────────────────
 @app.on_message(filters.command("wallet", prefixes=PREFIXES))
