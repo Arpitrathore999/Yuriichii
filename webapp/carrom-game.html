@@ -126,6 +126,9 @@ const kindOf=id=>{if(id===0)return 2;const i=Math.floor((id-1)/3),r=(id-1)%3;ret
 const tg=window.Telegram&&Telegram.WebApp;
 if(tg){try{tg.ready();tg.expand();tg.setHeaderColor("#0b1f6b");tg.setBackgroundColor("#0a1235");tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}
 const tu=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user;
+const GTOKEN=new URLSearchParams(location.search).get("u")||"";   // set when opened as a Telegram Game
+const inTg=!!(tg&&tg.initData);   // Mini App methods only work there
+function bye(){if(inTg)tg.close();else if(GTOKEN){if(ws){ws.onclose=null;ws.close()}document.body.innerHTML='<p style="text-align:center;margin-top:40vh;font-size:18px">You left the table.<br>Close this window.</p>'}else history.back()}
 let gid="";try{gid=localStorage.getItem("cgid")||"";if(!gid){gid=Math.random().toString(36).slice(2,12);localStorage.setItem("cgid",gid)}}catch(e){gid=Math.random().toString(36).slice(2,12)}
 const MY=(tu&&(tu.first_name||tu.username))||"Guest "+gid.slice(0,3);
 let roomCode=(tg&&tg.initDataUnsafe&&tg.initDataUnsafe.start_param)||new URLSearchParams(location.search).get("room")||"";
@@ -141,7 +144,7 @@ addEventListener("pointerdown",()=>{try{AC=AC||new(window.AudioContext||window.w
 // ======================= network =======================
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/carrom-ws");
-  ws.onopen=()=>(anim=null,send)({t:"join",room:roomCode,init:(tg&&tg.initData)||"",name:MY,gid});
+  ws.onopen=()=>(anim=null,send)({t:"join",room:roomCode,init:(tg&&tg.initData)||"",token:GTOKEN,name:MY,gid});
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}onMsg(d)};
   ws.onclose=()=>{toast("Reconnecting…");setTimeout(connect,1500)};
 }
@@ -171,7 +174,7 @@ function onMsg(d){
     else if(d.k==="start")toast("Game started — good luck!");
   }
   else if(d.t==="toast")toast(d.text);
-  else if(d.t==="closed"){toast("Table closed");setTimeout(()=>tg&&tg.close(),900)}
+  else if(d.t==="closed"){toast("Table closed");setTimeout(bye,900)}
 }
 function startAnim(list,pred){
   const bs=list.map(a=>[a[0],a[1],a[2],a[3],a[4]===100?RS:RC,a[4]===100?2.2:1,true,a[4],a[4]===100?3:kindOf(a[4])]);
@@ -440,11 +443,11 @@ document.addEventListener("click",e=>{
   else if(a==="closel")closeLayer();
   else if(a==="snd"){muted=!muted;$("#bsnd").classList.toggle("dim",muted)}
   else if(a==="info"){$("#layer").innerHTML=`<div class="scrim" data-a="closel"></div><div class="modal"><h2>How to play</h2><div class="tx">${RULES}</div><button class="pill" data-a="closel">OK</button></div>`}
-  else if(a==="invite"){const u=S?S.link:"",tx="Join my Carrom table!";const url="https://t.me/share/url?url="+encodeURIComponent(u)+"&text="+encodeURIComponent(tx);tg&&tg.openTelegramLink?tg.openTelegramLink(url):window.open(url,"_blank")}
-  else if(a==="close"){tg?tg.close():history.back()}
+  else if(a==="invite"){const u=S?S.link:"",tx="Join my Carrom table!";const url="https://t.me/share/url?url="+encodeURIComponent(u)+"&text="+encodeURIComponent(tx);inTg&&tg.openTelegramLink?tg.openTelegramLink(url):window.open(url,"_blank")}
+  else if(a==="close")bye();
   else if(a==="leave"){
-    if(S&&S.phase==="play"&&S.me>=0){const f=()=>send({t:"resign"});tg&&tg.showConfirm?tg.showConfirm("Leave and forfeit the match?",ok=>{if(ok)f()}):(confirm("Leave and forfeit the match?")&&f())}
-    else tg?tg.close():history.back()}
+    if(S&&S.phase==="play"&&S.me>=0){const f=()=>send({t:"resign"});inTg&&tg.showConfirm?tg.showConfirm("Leave and forfeit the match?",ok=>{if(ok)f()}):(confirm("Leave and forfeit the match?")&&f())}
+    else bye()}
 });
 requestAnimationFrame(loop);
 connect();
