@@ -10,7 +10,7 @@ def square(seat, p): return (seat * 13 + p) % 52
 class Room:
     def __init__(s, code, chat_id):
         s.code, s.chat_id, s.players, s.ws, s.task = code, chat_id, [], {}, None
-        s.touched, s.face = time.time(), 0; s.reset()
+        s.touched, s.face, s.n, s.chat = time.time(), 0, 0, []; s.reset()
 
     def reset(s):
         s.phase, s.turn, s.dice, s.sixes, s.rank, s.log, s.seq, s.deadline = "lobby", 0, 0, 0, [], "", 0, 0
@@ -38,6 +38,7 @@ class Room:
     def roll(s):
         if s.dice: return
         s.dice = s.face = random.randint(1, 6)
+        s.n += 1
         s.sixes += s.dice == 6
         s.log = f'{s.players[s.turn]["name"]} rolled {s.dice}'
         if s.sixes == 3 or not s.moves():
@@ -89,7 +90,7 @@ class Room:
 
     def push(s):
         s.seq += 1
-        base = dict(t="state", app=CFG.get("app", "ludo"), code=s.code, phase=s.phase, turn=s.turn, dice=s.dice, face=s.face, bot=CFG.get("bot"), rank=s.rank, log=s.log,
+        base = dict(t="state", app=CFG.get("app", "ludo"), code=s.code, phase=s.phase, turn=s.turn, dice=s.dice, face=s.face, n=s.n, bot=CFG.get("bot"), rank=s.rank, log=s.log,
                     seq=s.seq, host=s.host(), players=s.players,
                     left=max(0, s.deadline - time.time()), moves=s.moves() if s.phase == "play" and s.dice else [])
         for ws, uid in list(s.ws.items()): send(ws, dict(base, me=s.find(uid), uid=uid))
@@ -125,6 +126,14 @@ def act(r, uid, d):
     if t == "emo" and i >= 0:
         for w in r.ws: send(w, dict(t="emo", i=i, e=str(d.get("e"))[:4]))
         return
+    if t == "chat" and i >= 0:
+        p, m = r.players[i], str(d.get("m") or "").strip()[:120]
+        if m and time.time() - p.get("said", 0) > 0.7:
+            p["said"] = time.time()
+            c = dict(t="chat", i=i, seat=p["seat"], name=p["name"], m=m)
+            r.chat = (r.chat + [c])[-30:]
+            for w in r.ws: send(w, c)
+        return
     mine = r.phase == "play" and i == r.turn
     if t == "roll" and mine: r.roll()
     elif t == "move" and mine: r.move(d.get("i"))
@@ -151,6 +160,7 @@ def join(ws, d):
     if i < 0 and r.phase == "lobby" and len(r.players) < 4: r.add(uid, name[:20], photo=photo)
     if not r.task: r.schedule()
     r.push()
+    send(ws, dict(t="history", c=r.chat))
     return r, uid
 
 async def ws_handler(request):
