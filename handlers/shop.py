@@ -142,15 +142,17 @@ def shop_html(items):
             f'<img src="{SHOP_IMAGE}"/>'
             f"<blockquote>📊 <b>{len(items)}</b> Available item(s)</blockquote>"
             f"<table bordered striped><tr><th>ID</th><th>Name</th><th>Price</th><th>Stock</th></tr>{rows}</table>"
-            "<blockquote>💡 Use <code>/buy &lt;id or name&gt; &lt;quantity&gt;</code> to purchase.<br>")
+            "<blockquote>💡 Use <code>/buy &lt;id or name&gt; &lt;quantity&gt;</code> to purchase.</blockquote>")
 
 
 async def send_rich(message, html) -> bool:
     """Bot API sendRichMessage: the only way to show a real table."""
     if not BOT_TOKEN:
         return False
-    payload = {"chat_id": message.chat.id, "rich_message": {"html": html},
-               "reply_parameters": {"message_id": message.id, "allow_sending_without_reply": True}}
+    # no reply_parameters: the quoted "/shop" box would push the store heading down
+    payload = {"chat_id": message.chat.id, "rich_message": {"html": html}}
+    if getattr(message, "is_topic_message", False) and getattr(message, "message_thread_id", None):
+        payload["message_thread_id"] = message.message_thread_id   # stay in the same topic
     req = Request(f"https://api.telegram.org/bot{BOT_TOKEN}/sendRichMessage",
                   data=json.dumps(payload).encode(), headers={"Content-Type": "application/json"})
 
