@@ -48,10 +48,16 @@ body{background:radial-gradient(circle at 15% 12%,#7b3ff2aa,transparent 45%),rad
 #msgs{flex:1;overflow:auto;overflow-wrap:anywhere}#msgs p{margin:6px 0}
 #in{flex:1;min-width:0;border:0;border-radius:20px;padding:11px 14px;font:inherit}
 .say{position:fixed;z-index:12;max-width:45%;background:#fff;color:#111;padding:7px 11px;border-radius:14px;overflow-wrap:anywhere}
+#chat{top:60px;bottom:auto;height:48%;border-radius:18px;left:8px;right:8px;box-shadow:0 14px 40px #000c}
+#cbtn.new:after{content:'';position:absolute;top:-3px;right:-3px;width:14px;height:14px;border-radius:50%;background:#ff2d45;border:2px solid #fff}
+header,footer{flex:none}main{min-height:0;gap:2px}.pod{height:52px;margin:2px}.die{width:40px;height:40px;padding:5px}.av{width:38px;height:38px}
+footer{margin:4px 0 calc(8px + env(safe-area-inset-bottom,0px) + var(--tg-safe-area-inset-bottom,0px))}footer button{font-size:25px}
+#b{border-width:3px}#b>svg{display:block;width:100%;height:100%}
+.k{margin:0;background-size:contain;transition:left .25s,top .25s,width .25s,height .25s}.k.can{animation:p .4s infinite alternate}
 </style>
-<header><button class="sq" id="snd">🔊</button><button class="sq" id="exit">🚪</button><div class="code">ROOM:<br><b id="code">------</b></div></header>
+<header><button class="sq" id="snd">🔊</button><button class="sq" id="exit">🚪</button><button class="sq" id="cbtn" style="order:9;margin-left:auto;position:relative">💬</button><div class="code">ROOM:<br><b id="code">------</b></div></header>
 <main><div class="row" id="top"></div><div id="b"></div><div class="row bottom" style="flex-direction:row" id="bot"></div><div id="log" style="text-align:center;color:#aaa;min-height:18px"></div></main>
-<footer id="emo"><button id="cbtn">💬</button></footer>
+<footer id="emo"></footer>
 <div id="chat"><button id="cx" style="align-self:flex-end">✖</button><div id="msgs"></div><div style="display:flex;gap:8px"><input id="in" maxlength="120" placeholder="Message likho..."><button id="go" style="font-size:24px">➤</button></div></div>
 <div id="ov" class="load"><div class="spin"></div>LOADING BOARD...</div>
 <script>
@@ -75,15 +81,40 @@ function roll3d(n){rattle();$('roll')?.remove();const r=$('b').getBoundingClient
  const end='translateZ(-40px) '+['','rotateY(-90deg)','rotateX(-90deg)','rotateX(90deg)','rotateY(90deg)','rotateY(180deg)'][n-1];
  $('cube').animate([{transform:'translateZ(-40px) rotateX(900deg) rotateY(720deg) scale(.5)'},{transform:end}],{duration:800,easing:'cubic-bezier(.2,.7,.3,1)',fill:'forwards'});
  setTimeout(()=>d.remove(),1250)}
-const pawn=c=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 50"><defs><radialGradient id="g" cx=".35" cy=".3" r=".8"><stop stop-color="#fff"/><stop offset=".35" stop-color="${c}"/><stop offset="1" stop-color="${c}"/></radialGradient></defs><ellipse cx="20" cy="44" rx="17" ry="5" opacity=".35"/><g fill="url(#g)" stroke="#161a33" stroke-width="2"><ellipse cx="20" cy="40" rx="15" ry="6"/><path d="M8 40Q17 29 15 21H25Q23 29 32 40Q20 46 8 40Z"/><ellipse cx="20" cy="22" rx="9" ry="3.5"/><circle cx="20" cy="12" r="10"/></g></svg>`)}")`;
+const pawn=c=>`url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 52"><ellipse cx="20" cy="47" rx="12" ry="4" opacity=".35"/><path d="M20 48C13 36 4 29 4 19a16 16 0 0 1 32 0c0 10-9 17-16 29z" fill="#fff" stroke="#1b1f3a" stroke-width="2.5"/><circle cx="20" cy="19" r="11" fill="${c}" stroke="#0004" stroke-width="2"/><ellipse cx="16" cy="14" rx="4" ry="3" fill="#fff" opacity=".65"/></svg>`)}")`;
+const css=(x,y,z=1,dx=0,dy=0)=>({left:(x+.5+dx-z/2)/.15+'%',top:(y+.5+dy-z*.9)/.15+'%',width:z/.15+'%',height:z*1.3/.15+'%'});
+function tokens(){const all=[],groups={};
+ S.players.forEach((p,i)=>p.t.forEach((v,j)=>{const id=p.seat+'-'+j;let t=$(id);if(!t){t=el('k',0,0,'button');t.id=id;t.style.backgroundImage=pawn(C[p.seat]);shown[id]=v}
+  const xy=v==56?rot([6.1,7],p.seat+k):pos(p.seat,v,j),key=v<0?id:v==56?'f'+p.seat:xy+'';const o={p,i,v,j,t,xy,old:shown[id],key};shown[id]=v;all.push(o);(groups[key]||=[]).push(o)}));
+ const wait=Math.max(0,...all.map(o=>o.old>=0&&o.v>o.old?(o.v-o.old)*190:0));
+ for(const o of all){const{p,i,v,j,t,xy,old}=o,g=groups[o.key],n=g.length,at=g.indexOf(o),cols=n>4?3:2,z=n<2?1:n<3?.72:n<5?.62:.48;
+  const dx=n<2?0:(at%cols-(cols-1)/2)*.9/cols,dy=n<3?0:(Math.floor(at/cols)-.5)*.42,end=css(...xy,z,dx,dy);
+  const can=i==S.turn&&i==S.me&&S.moves.includes(j);t.classList.toggle('can',can);t.onclick=can?()=>send({t:'move',i:j}):null;t.style.zIndex=can?30:2+Math.round(xy[1]+at);
+  Object.assign(t.style,end);if(v==old)continue;
+  const path=[css(...pos(p.seat,old,j))],back=v<0;
+  if(back){for(let q=old-1;q>=0;q--)path.push(css(...pos(p.seat,q,j)));path.push(end)}
+  else{for(let q=Math.max(old,-1)+1;q<=v;q++){const a=pos(p.seat,q-1,j),b=pos(p.seat,q,j);path.push(css((a[0]+b[0])/2,(a[1]+b[1])/2-.6,1.2),q==v?end:css(...b))}}
+  const time=back?Math.min(1800,(old+1)*55+250):(path.length-1)/2*190;
+  t.getAnimations().forEach(a=>a.id=='m'&&a.cancel());
+  t.animate(path,{duration:time,delay:back?wait:0,fill:'backwards',easing:back?'ease-in-out':'linear',id:'m'});
+  if(back)setTimeout(()=>beep(700,time/1000,'sawtooth',.18,0,80),wait);else for(let q=0;q<(path.length-1)/2;q++)setTimeout(()=>beep(480+q*40),q*190);
+  if(v==56)setTimeout(()=>tune([523,659,784,1047]),time)}}
+function fit(){const h=tg?.viewportStableHeight||innerHeight,used=['top','bot','log'].reduce((a,i)=>a+$(i).offsetHeight,0)+document.querySelector('header').offsetHeight+$('emo').offsetHeight+44;
+ document.querySelector('main').style.setProperty('--w',Math.min(innerWidth-14,h-used)+'px')}
+addEventListener('resize',()=>S&&fit());
 function say(c){const p=document.createElement('p'),n=document.createElement('b');n.textContent=c.name+': ';n.style.color=C[c.seat];p.append(n,c.m);$('msgs').append(p);$('msgs').scrollTop=1e9}
-function bubble(c){const at=$('p'+c.i);if($('chat').style.display=='flex')return;$('cbtn').textContent='💬🔴';if(!at)return;const r=at.getBoundingClientRect(),d=document.createElement('div');d.className='say';d.textContent=c.m;d.style.left=Math.min(r.left,innerWidth*.53)+'px';d.style.top=r.top+20+'px';document.body.append(d);setTimeout(()=>d.remove(),3500)}
+function bubble(c){const at=$('p'+c.i);if($('chat').style.display=='flex')return;$('cbtn').classList.add('new');if(!at)return;const r=at.getBoundingClientRect(),d=document.createElement('div');d.className='say';d.textContent=c.m;d.style.left=Math.min(r.left,innerWidth*.53)+'px';d.style.top=r.top+20+'px';document.body.append(d);setTimeout(()=>d.remove(),3500)}
 function el(cls,xy,c,tag='div'){const e=document.createElement(tag);e.className=cls;if(xy){e.style.left=xy[0]/.15+'%';e.style.top=xy[1]/.15+'%'}if(c)e.style.setProperty('--c',c);$('b').append(e);return e}
-function board(){$('b').innerHTML='';shown={};
- C.forEach((c,s)=>{el('y',rot([0,0],s+k).map(v=>v&&9),c);for(const p of[[1.5,1.5],[3.5,1.5],[1.5,3.5],[3.5,3.5]])el('s',rot(p,s+k),c)});
- track.forEach((p,i)=>{const e=el('c',rot(p,k));if(i%13==0){e.style.background=C[i/13];e.textContent='★';e.style.color='#fff'}if(i%13==8)e.textContent='★'});
- C.forEach((c,s)=>{for(let x=1;x<6;x++)el('c',rot([x,7],s+k),c).style.background=c});
- el('c',[6,6]).style.cssText+=`;width:20%;height:20%;border:0;background:conic-gradient(from -45deg,${[0,1,2,3].map(i=>C[(i+5-k)%4]+` ${i*25}% ${i*25+25}%`)})`}
+function board(){shown={};const P=(x,y,n)=>rot([x,y],n).map(v=>v*10);
+ let g='<svg viewBox="0 0 150 150"><defs>'+C.map((c,i)=>`<linearGradient id="g${i}" x2="1" y2="1"><stop stop-color="${c}"/><stop offset="1" stop-color="${['#8f0f18','#06602a','#c98a00','#163f96'][i]}"/></linearGradient>`).join('')+'</defs><rect width="150" height="150" fill="#fbf7ec"/>';
+ const cell=(x,y,f)=>g+=`<rect x="${x+.35}" y="${y+.35}" width="9.3" height="9.3" rx="1.8" fill="${f}" stroke="#c9bfa8" stroke-width=".4"/>`;
+ const star=(x,y,f)=>g+=`<text x="${x+5}" y="${y+7.8}" font-size="8" text-anchor="middle" fill="${f}">★</text>`;
+ track.forEach((p,i)=>{const[x,y]=P(...p,k),start=i%13==0;cell(x,y,start?C[i/13]:'#fff');if(start||i%13==8)star(x,y,start?'#fff':'#b9ae93')});
+ C.forEach((c,n)=>{const d=(n+k+4)%4;for(let i=1;i<6;i++)cell(...P(i,7,n+k),`url(#g${n})`);
+  const[x,y]=P(2.5,2.5,d);g+=`<rect x="${x-24}" y="${y-24}" width="58" height="58" rx="8" fill="url(#g${n})"/><rect x="${x-16}" y="${y-16}" width="42" height="42" rx="10" fill="#fff" stroke="#0002" stroke-width="2"/>`;
+  for(const q of[[1.5,1.5],[3.5,1.5],[1.5,3.5],[3.5,3.5]]){const[a,b]=P(...q,d);g+=`<circle cx="${a+5}" cy="${b+5}" r="6.5" fill="url(#g${n})" stroke="#0003" stroke-width="1.5"/>`}
+  g+=`<polygon points="${['60,60 60,90','60,60 90,60','90,60 90,90','60,90 90,90'][d]} 75,75" fill="url(#g${n})" stroke="#fff" stroke-width=".8"/>`});
+ $('b').innerHTML=g+'</svg>'}
 function pos(seat,p,i){if(p<0)return rot([[1.5,1.5],[3.5,1.5],[1.5,3.5],[3.5,3.5]][i],seat+k);
  if(p>55)return rot([6.2+i*.15,6.6+i*.25],seat+k);
  return p>50?rot([p-50,7],seat+k):rot(track[(seat*13+p)%52],k)}
@@ -104,11 +135,7 @@ function overlay(){const o=$('ov'),host=S.uid==S.host,link=`https://t.me/${S.bot
  if($('add'))$('add').onclick=()=>send({t:'bot'});$('start').onclick=()=>send({t:'start'})}
 function draw(){const me=S.players[S.me],nk=me?(7-me.seat)%4:3;if(nk!=k){k=nk;board()}
  $('code').textContent=S.code;seats();
- S.players.forEach((p,i)=>p.t.forEach((v,j)=>{const id=p.seat+'-'+j;let t=$(id);if(!t){t=el('k',0,C[p.seat],'button');t.style.backgroundImage=pawn(C[p.seat]);t.id=id;shown[id]=v}
-  const can=i==S.turn&&i==S.me&&S.moves.includes(j);t.classList.toggle('can',can);t.onclick=can?()=>send({t:'move',i:j}):null;
-  const place=q=>{const[x,y]=pos(p.seat,q,j),off=q>=0&&q<56&&p.t.indexOf(v)!=j?j*.8:0;t.style.left=x/.15+off+'%';t.style.top=y/.15-off+'%'};
-  let q=shown[id];shown[id]=v;clearInterval(t.h);if(v<0&&q>=0)beep(600,.45,'sawtooth',.2,0,70);if(v==56&&q<56)tune([523,659,784,1047]);
-  if(v>q&&q>=0)t.h=setInterval(()=>{place(++q);beep(500+q*8);if(q>=v)clearInterval(t.h)},170);else place(v)}));
+ fit();tokens();
  $('b').querySelectorAll('.k').forEach(t=>{if(!S.players.some(p=>p.seat==t.id[0]))t.remove()});
  $('log').textContent=S.log;overlay();if(rolls!=null&&S.n>rolls)roll3d(S.face);rolls=S.n;
  const key=S.phase+S.turn;if(key!=draw.key){if(S.phase=='over')tune([523,523,659,784,659,1047],'square');else if(S.phase=='play'&&S.turn==S.me)tune([660,880])}draw.key=key;last=S.seq}
@@ -124,6 +151,6 @@ function connect(){ws=new WebSocket(location.origin.replace('http','ws')+'/ludo/
   const r=($('p'+d.i)||$('emo')).getBoundingClientRect(),f=document.createElement('div');f.className='fl';f.textContent=d.e;f.style.left=r.left+r.width/3+'px';f.style.top=r.top+'px';document.body.append(f);setTimeout(()=>f.remove(),1800)}}
 const talk=()=>{const m=$('in').value.trim();if(m){send({t:'chat',m});$('in').value=''}};
 $('go').onclick=talk;$('in').onkeydown=e=>{if(e.key=='Enter')talk()};
-$('cbtn').onclick=()=>{$('chat').style.display='flex';$('cbtn').textContent='💬';$('msgs').scrollTop=1e9};$('cx').onclick=()=>$('chat').style.display='none';
+$('cbtn').onclick=()=>{$('chat').style.display='flex';$('cbtn').classList.remove('new');$('msgs').scrollTop=1e9};$('cx').onclick=()=>$('chat').style.display='none';
 connect();
 </script>
