@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>Carrom</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&display=swap" rel="stylesheet">
 <style>
 :root{--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px);--card:rgba(10,24,86,.78);--line:rgba(130,165,255,.38);--mute:#b4c7ff;--blue:#2f7df6;--green:#22c55e;--bs:min(calc(100vw - 6px),calc(100dvh - 292px - var(--sat) - var(--sab)))}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;margin:0}
@@ -77,6 +78,11 @@ input[type=range]:disabled::-webkit-slider-thumb{filter:grayscale(.6) brightness
 .card h2{font-size:28px}.card .big{font-size:46px;font-weight:900;letter-spacing:5px}.card small{color:var(--mute);font-weight:700}
 .card button{border-radius:16px;padding:15px;font-weight:900;background:linear-gradient(#2f93ff,#1566e6)}.card button.alt{background:#ffffff18}
 .toast{position:fixed;top:calc(var(--sat) + 64px);left:50%;transform:translateX(-50%);background:#000d;border-radius:22px;padding:9px 18px;z-index:60;max-width:90%;text-align:center;pointer-events:none;font-weight:800}
+.slw.warn,.slw.on.warn{border-color:#ff4d4d;box-shadow:0 0 18px #ff4d4d88}.st.warn{color:#ff7b7b}
+.ban{position:fixed;left:8px;right:8px;top:44%;z-index:44;background:#000c;border-radius:30px;padding:14px;text-align:center;font-weight:900;font-size:17px;pointer-events:none;animation:bn 2.6s forwards}
+@keyframes bn{0%{opacity:0;transform:translateY(10px)}10%,85%{opacity:1;transform:none}100%{opacity:0}}
+.over{overflow:hidden}.cf{position:absolute;top:-14px;width:7px;height:12px;border-radius:2px;animation:fall 2.4s linear forwards;pointer-events:none}
+@keyframes fall{to{transform:translateY(105vh) rotate(620deg)}}
 </style>
 </head>
 <body>
@@ -87,7 +93,7 @@ input[type=range]:disabled::-webkit-slider-thumb{filter:grayscale(.6) brightness
 "use strict";
 // ======================= PHYSICS (mirror of core/carrom_engine.py simulate) =======================
 //<PHYS>
-const W=700,C=350,RC=16,RS=22,PR=33,DT=1/120,FR=0.992,STOP2=36,E_COIN=0.92,E_WALL=0.72,VMAX=1600,BASE_Y=600,BASE_X0=130,BASE_X1=570;
+const W=700,C=350,RC=16,RS=22,PR=33,DT=1/120,FR=0.990,STOP2=100,E_COIN=0.92,E_WALL=0.72,VMAX=2400,BASE_Y=600,BASE_X0=150,BASE_X1=550;
 const POCKETS=[[36,36],[664,36],[36,664],[664,664]],PK2=PR*PR;
 function stepSim(bs){
   let hit=0,pock=0;
@@ -115,6 +121,7 @@ function stepSim(bs){
 const $=s=>document.querySelector(s),esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const SIDES={"1v1":[0,2],"2v2":[0,1,2,3]};
 const l2g=(sd,x,y)=>[[x,y],[y,-x],[-x,-y],[-y,x]][sd];
+const g2l=(sd,x,y)=>[[x,y],[-y,x],[-x,-y],[y,-x]][sd];
 const kindOf=id=>{if(id===0)return 2;const i=Math.floor((id-1)/3),r=(id-1)%3;return r===1?1-i%2:i%2};
 const tg=window.Telegram&&Telegram.WebApp;
 if(tg){try{tg.ready();tg.expand();tg.setHeaderColor("#0b1f6b");tg.setBackgroundColor("#0a1235");tg.disableVerticalSwipes&&tg.disableVerticalSwipes()}catch(e){}}
@@ -134,7 +141,7 @@ addEventListener("pointerdown",()=>{try{AC=AC||new(window.AudioContext||window.w
 // ======================= network =======================
 function connect(){
   ws=new WebSocket((location.protocol==="https:"?"wss://":"ws://")+location.host+"/carrom-ws");
-  ws.onopen=()=>send({t:"join",room:roomCode,init:(tg&&tg.initData)||"",name:MY,gid});
+  ws.onopen=()=>(anim=null,send)({t:"join",room:roomCode,init:(tg&&tg.initData)||"",name:MY,gid});
   ws.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch(x){return}onMsg(d)};
   ws.onclose=()=>{toast("Reconnecting…");setTimeout(connect,1500)};
 }
@@ -143,22 +150,52 @@ function onMsg(d){
   else if(d.t==="state"){
     const prevTurn=S&&S.turn,prevPhase=S&&S.phase;
     S=d;roomCode=d.code;
-    if(!d.busy||d.phase!=="play")anim=null;
+    if(d.phase!=="play"||(!d.busy&&!(anim&&anim.pred&&performance.now()-anim.t0<4000)))anim=null;
     deadline=d.tl==null?0:performance.now()+d.tl;
     if(d.phase==="play"&&d.me>=0&&d.me===d.turn&&!d.busy&&(prevTurn!==d.turn||prevPhase!=="play"))SFX.turn();
     if(d.phase!=="play"||prevTurn!==d.turn)drag=null;
     render();
   }
-  else if(d.t==="shot"){const bs=d.b.map(a=>[a[0],a[1],a[2],a[3],a[4]===100?RS:RC,a[4]===100?2.2:1,true,a[4],a[4]===100?3:kindOf(a[4])]);anim={bs,steps:0,acc:0,done:false};drag=null;aimMsg={}}
+  else if(d.t==="shot"){
+    if(anim&&anim.pred&&S&&d.by===S.me)anim.pred=false;
+    else startAnim(d.b);
+    drag=null;aimMsg={}
+  }
+  else if(d.t==="nak"){anim=null;render()}
   else if(d.t==="aim"){aimMsg[d.by]=d}
   else if(d.t==="ev"){
     if(d.k==="chat"&&d.id!==HELLO.uid){SFX.note();if(!(panel&&tab==="chat")){unread++;badge()}}
     else if(d.k==="foul")toast("Foul! Striker pocketed");
+    else if(d.k==="queen")queenMsg(d);
     else if(d.k==="combo"){const c=document.createElement("div");c.className="combo";c.textContent="Combo "+d.n;const b=$("#bw");if(b){b.appendChild(c);setTimeout(()=>c.remove(),1300)}SFX.note()}
     else if(d.k==="start")toast("Game started — good luck!");
   }
   else if(d.t==="toast")toast(d.text);
   else if(d.t==="closed"){toast("Table closed");setTimeout(()=>tg&&tg.close(),900)}
+}
+function startAnim(list,pred){
+  const bs=list.map(a=>[a[0],a[1],a[2],a[3],a[4]===100?RS:RC,a[4]===100?2.2:1,true,a[4],a[4]===100?3:kindOf(a[4])]);
+  anim={bs,steps:0,done:false,t0:performance.now(),pred:!!pred};
+}
+function shootNow(ang,pw){
+  if(!ws||ws.readyState!==1)return toast("Reconnecting…");
+  send({t:"shoot",pos:myPos,ang,pw});
+  const sd=mySide(),g=l2g(sd,strikerLocal()[0]-C,BASE_Y-C),sp=VMAX*Math.min(1,Math.max(.05,pw)),v=l2g(sd,Math.cos(ang)*sp,Math.sin(ang)*sp);
+  startAnim(S.coins.map(c=>[c[2],c[3],0,0,c[0]]).concat([[g[0]+C,g[1]+C,v[0],v[1],100]]),true);
+  updateHud();
+}
+function blockers(){
+  const sd=mySide(),x=strikerLocal()[0];
+  return S.coins.filter(c=>{const l=g2l(sd,c[2]-C,c[3]-C);return (x-l[0]-C)**2+(BASE_Y-l[1]-C)**2<(RS+RC)**2});
+}
+function queenMsg(d){
+  const us=S&&S.me>=0?S.me%2===d.tm:null,who=TN[d.tm];
+  const text=d.s==="covered"?(us?"Queen covered! Now clear your coins":`${who} covered the queen`)
+    :d.s==="pending"?(us?"Queen pocketed! Cover it now":`${who} pocketed the queen`)
+    :"Queen not covered. Back to the centre";
+  const old=$("#ban");if(old)old.remove();
+  const e=document.createElement("div");e.className="ban";e.id="ban";e.textContent=text;document.body.appendChild(e);
+  setTimeout(()=>e.remove(),2600);SFX.note();
 }
 // ======================= views =======================
 function av(p,act,team){
@@ -204,7 +241,7 @@ function buildGame(){
   <div class="ctl"><div class="tb"><i id="tbf"></i></div><div class="slw" id="slw"><span class="ch l">«</span><span class="ch r">»</span><input type="range" id="sl" min="0" max="1000" value="500"></div><div class="st" id="st"></div><div class="st2" id="st2"></div></div>`;
   setupCanvas($("#cv"));
   const sl=$("#sl");
-  sl.oninput=()=>{if(canShoot()){myPos=sl.value/1000;sendAim(true)}};
+  sl.oninput=()=>{if(canShoot()){myPos=sl.value/1000;if($("#st").classList.contains("warn")!==blockers().length>0)updateHud();sendAim(true)}};
   badge();
 }
 const TN=["White","Black"];
@@ -219,9 +256,12 @@ function updateHud(){
   const tp=P[S.turn];let st="";
   if(S.phase==="play"&&!S.busy)st=S.me===S.turn?"Your turn":(tp?`${tp.n}${tp.bot?" (bot)":""} is aiming`:"");
   else if(S.phase==="over")st="Match over";
+  const bad=can&&blockers().length>0;
+  if(bad)st="Striker blocked";
   $("#st").textContent=st;
+  $("#st").classList.toggle("warn",bad);$("#slw").classList.toggle("warn",bad);
   const onBoard=S.coins.some(c=>c[0]===0);
-  $("#st2").textContent=onBoard?"queen on the board":S.q&&S.q[0]==="pending"?`queen pocketed — ${TN[S.q[1]].toLowerCase()} must cover it`:S.q?`queen covered by ${TN[S.q[1]].toLowerCase()}`:"";
+  $("#st2").textContent=bad?"A coin is on the line. Slide to a free spot":onBoard?"queen on the board":S.q&&S.q[0]==="pending"?`queen pocketed — ${TN[S.q[1]].toLowerCase()} must cover it`:S.q?`queen covered by ${TN[S.q[1]].toLowerCase()}`:"";
   $("#bsnd").classList.toggle("dim",muted);
 }
 function canShoot(){return S&&S.phase==="play"&&!S.busy&&S.me>=0&&S.me===S.turn&&!anim}
@@ -229,8 +269,9 @@ function badge(){const b=$("#badge");if(b){b.textContent=unread;b.classList.togg
 // ======================= canvas =======================
 let CS=300,DPR=1,ctx=null;
 function setupCanvas(cv){
-  const r=cv.getBoundingClientRect();CS=Math.max(200,Math.round(r.width));DPR=Math.min(2.5,window.devicePixelRatio||1);
+  const r=cv.getBoundingClientRect();CS=Math.max(200,Math.round(r.width));DPR=Math.min(2,window.devicePixelRatio||1);
   cv.width=cv.height=Math.round(CS*DPR);ctx=cv.getContext("2d");
+  makeCache();
   cv.onpointerdown=pd;cv.onpointermove=pm;cv.onpointerup=pu;cv.onpointercancel=pu;
 }
 addEventListener("resize",()=>{if(built&&$("#cv"))setupCanvas($("#cv"))});
@@ -238,11 +279,11 @@ const SC=()=>CS/(W+84);
 const mySide=()=>S&&S.me>=0?SIDES[S.mode][S.me]:0;
 function toLocal(e){const r=$("#cv").getBoundingClientRect(),k=CS/r.width;return[((e.clientX-r.left)*k-CS/2)/SC()+C,((e.clientY-r.top)*k-CS/2)/SC()+C]}
 const strikerLocal=()=>[BASE_X0+myPos*(BASE_X1-BASE_X0),BASE_Y];
-function pd(e){if(!canShoot())return;e.preventDefault();$("#cv").setPointerCapture(e.pointerId);drag=toLocal(e);sendAim(true)}
+function pd(e){if(!canShoot())return;if(blockers().length){toast("Move the striker to a free spot");return}e.preventDefault();$("#cv").setPointerCapture(e.pointerId);drag=toLocal(e);sendAim(true)}
 function pm(e){if(!drag)return;e.preventDefault();drag=toLocal(e);sendAim(true)}
 function pu(e){
   if(!drag)return;const p=drag;drag=null;const a=aimVec(p);
-  if(a&&a.pw>.06){send({t:"shoot",pos:myPos,ang:a.ang,pw:a.pw})}else sendAim(false);
+  if(a&&a.pw>.06&&canShoot()&&!blockers().length){shootNow(a.ang,a.pw)}else sendAim(false);
 }
 function aimVec(p){
   const s=strikerLocal(),dx=s[0]-p[0],dy=s[1]-p[1],L=Math.hypot(dx,dy);
@@ -255,7 +296,7 @@ function sendAim(on){
   const now=performance.now();if(on&&now-lastAim<60)return;lastAim=now;
   const a=drag&&aimVec(drag);send({t:"aim",pos:myPos,ang:a?a.ang:-Math.PI/2,pw:a?a.pw:0,on:!!a})
 }
-function coin(x,y,r,k){
+function coinArt(x,y,r,k){
   ctx.beginPath();ctx.ellipse(x+1,y+r*.24,r*1.03,r*.98,0,0,7);ctx.fillStyle="rgba(70,35,10,.30)";ctx.fill();
   let rim,f0,f1,ln;
   if(k===0){rim="#bdb297";f0="#fffefa";f1="#ebe2ca";ln="#8c8168"}
@@ -301,18 +342,27 @@ function board(){
     ctx.beginPath();ctx.moveTo(C,C);ctx.lineTo(lx,ly);ctx.lineTo(ax,ay);ctx.closePath();ctx.fillStyle="#c8434f";ctx.fill();
     ctx.beginPath();ctx.moveTo(C,C);ctx.lineTo(rx,ry);ctx.lineTo(ax,ay);ctx.closePath();ctx.fillStyle="#e9737d";ctx.fill()}
   ctx.beginPath();ctx.arc(C,C,9,0,7);ctx.fillStyle="#f0969d";ctx.fill();ctx.strokeStyle="#7d2a31";ctx.lineWidth=2;ctx.stroke();
-  ctx.font="800 16px ui-rounded,system-ui,sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="rgba(128,86,46,.88)";
+  ctx.font="700 19px Cinzel,Georgia,serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="rgba(128,86,46,.88)";
   spaced("ELARA BOT",C,W-34,7);spaced("ELARA BOT",C,34,7);
   ctx.save();ctx.translate(34,C);ctx.rotate(-Math.PI/2);spaced("ELARA BOT",0,0,7);ctx.restore();
   ctx.save();ctx.translate(W-34,C);ctx.rotate(Math.PI/2);spaced("ELARA BOT",0,0,7);ctx.restore();
   for(const p of POCKETS){const x=p[0],y=p[1],rg=ctx.createRadialGradient(x-6,y-6,4,x,y,40);rg.addColorStop(0,"#2b2b32");rg.addColorStop(.55,"#0c0c10");rg.addColorStop(1,"#000");
     ctx.beginPath();ctx.arc(x,y,39,0,7);ctx.fillStyle=rg;ctx.fill();ctx.lineWidth=3;ctx.strokeStyle="#5a3a22";ctx.stroke()}
 }
+let BG=null,SPR={};
+function paint(w,f){const cv=document.createElement("canvas");cv.width=cv.height=Math.ceil(w);const keep=ctx;ctx=cv.getContext("2d");f();ctx=keep;return cv}
+function makeCache(){const k=SC()*DPR;SPR={};BG=paint((W+84)*k,()=>{ctx.scale(k,k);ctx.translate(42,42);board()})}
+if(document.fonts&&document.fonts.addEventListener)document.fonts.addEventListener("loadingdone",()=>{if(ctx)makeCache()});
+function coin(x,y,r,kind){
+  const k=SC()*DPR,d=r*2+10,key=r+"_"+kind;
+  const s=SPR[key]||(SPR[key]=paint(d*k,()=>{ctx.scale(k,k);coinArt(d/2,d/2,r,kind)}));
+  ctx.drawImage(s,x-d/2,y-d/2,s.width/k,s.height/k);
+}
 function draw(){
-  if(!ctx||!S||!built)return;
+  if(!ctx||!S||!built||!BG)return;
   ctx.setTransform(DPR,0,0,DPR,0,0);ctx.clearRect(0,0,CS,CS);
   ctx.translate(CS/2,CS/2);ctx.rotate(mySide()*Math.PI/2);ctx.scale(SC(),SC());ctx.translate(-C,-C);
-  board();
+  ctx.drawImage(BG,-42,-42,W+84,W+84);
   if(anim){for(const b of anim.bs)if(b[6])coin(b[0],b[1],b[4],b[8])}
   else{
     for(const c of S.coins)coin(c[2],c[3],RC,c[1]);
@@ -320,8 +370,9 @@ function draw(){
       const sd=SIDES[S.mode][S.turn],mine=S.me===S.turn,m=aimMsg[S.turn];
       const pos=mine?myPos:(m?m.pos:.5),lx=BASE_X0+pos*(BASE_X1-BASE_X0);
       const g=l2g(sd,lx-C,BASE_Y-C),gx=g[0]+C,gy=g[1]+C;
+      const bad=mine?blockers():[];
       let ang=null,pw=0;
-      if(mine&&drag){const a=aimVec(drag);if(a){ang=a.ang;pw=a.pw;const dg=l2g(sd,drag[0]-C,drag[1]-C);
+      if(mine&&drag&&!bad.length){const a=aimVec(drag);if(a){ang=a.ang;pw=a.pw;const dg=l2g(sd,drag[0]-C,drag[1]-C);
         ctx.save();ctx.setLineDash([1,9]);ctx.lineCap="round";ctx.strokeStyle="rgba(70,45,20,.8)";ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(gx,gy);ctx.lineTo(dg[0]+C,dg[1]+C);ctx.stroke();ctx.restore();
         ctx.beginPath();ctx.arc(dg[0]+C,dg[1]+C,6,0,7);ctx.fillStyle="rgba(70,45,20,.85)";ctx.fill()}}
       else if(!mine&&m&&m.on){ang=m.ang;pw=m.pw}
@@ -330,16 +381,17 @@ function draw(){
         ctx.beginPath();ctx.moveTo(x0+n[0]*3.5,y0+n[1]*3.5);ctx.lineTo(hx+n[0]*5,hy+n[1]*5);ctx.lineTo(hx-n[0]*5,hy-n[1]*5);ctx.lineTo(x0-n[0]*3.5,y0-n[1]*3.5);ctx.closePath();ctx.fill();
         ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(hx+n[0]*17,hy+n[1]*17);ctx.lineTo(hx-n[0]*17,hy-n[1]*17);ctx.closePath();ctx.fill();ctx.restore()}
       coin(gx,gy,RS,3);
-      if(mine&&!drag){ctx.beginPath();ctx.arc(gx,gy,RS+7+Math.sin(performance.now()/180)*3,0,7);ctx.strokeStyle="#ffd54a";ctx.lineWidth=2.5;ctx.stroke()}
+      if(bad.length){ctx.lineWidth=5;ctx.strokeStyle="#e11d1d";ctx.fillStyle="rgba(225,29,29,.6)";
+        for(const q of[[gx,gy,RS+2],...bad.map(c=>[c[2],c[3],RC+2])]){ctx.beginPath();ctx.arc(q[0],q[1],q[2],0,7);ctx.fill();ctx.stroke()}}
+      else if(mine&&!drag){ctx.beginPath();ctx.arc(gx,gy,RS+7+Math.sin(performance.now()/180)*3,0,7);ctx.strokeStyle="#ffd54a";ctx.lineWidth=2.5;ctx.stroke()}
     }
   }
 }
-let lastT=0;
-function loop(t){
-  const dt=Math.min(.05,(t-lastT)/1000||0);lastT=t;
+function loop(){
   if(anim&&!anim.done){
-    anim.acc+=dt;let n=0,hit=0,pk=0;
-    while(anim.acc>=DT&&!anim.done&&n<14){const r=stepSim(anim.bs);anim.steps++;anim.acc-=DT;n++;hit=Math.max(hit,r.hit);pk+=r.pock;if(!r.moving||anim.steps>=1800)anim.done=true}
+    // follow the clock, so a slow phone skips frames instead of playing in slow motion
+    const want=Math.min(1800,Math.floor((performance.now()-anim.t0)/1000/DT));let n=0,hit=0,pk=0;
+    while(anim.steps<want&&!anim.done&&n<240){const r=stepSim(anim.bs);anim.steps++;n++;hit=Math.max(hit,r.hit);pk+=r.pock;if(!r.moving||anim.steps>=1800)anim.done=true}
     if(pk)SFX.pocket();else if(hit>25)SFX.hit(hit);
   }
   if(built&&S){const f=$("#tbf");if(f){const left=deadline?Math.max(0,deadline-performance.now()):0;f.style.width=deadline&&S.phase==="play"&&!S.busy?(left/(S.tsecs*1000)*100)+"%":"0"}}
@@ -354,6 +406,7 @@ function showOver(){
   const why=r.reason==="forfeit"?"by forfeit":r.reason==="queen"?"— the other team cleared before covering the queen":"by clearing all coins first";
   const d=document.createElement("div");d.className="over";d.id="ov";
   d.innerHTML=`<div class="card"><h2>${mine===true?"🏆 You win!":mine===false?"Good game!":`🏆 ${TN[r.winner]} wins`}</h2><div>${TN[r.winner]} team won<br><small>${why}</small></div><div class="big">${r.left[S.me>=0?S.me%2:0]} : ${r.left[S.me>=0?1-S.me%2:1]}</div><small>coins left</small>${S.host?'<button data-a="again">Play again</button>':'<small>Waiting for the host to start a new game…</small>'}<button class="alt" data-a="hideover">View board</button><button class="alt" data-a="leave">Close</button></div>`;
+  if(mine===true)for(let i=0;i<36;i++){const c=document.createElement("i");c.className="cf";c.style.cssText=`left:${Math.random()*100}%;animation-delay:${Math.random()*.8}s;background:${["#2f7df6","#ffd02e","#ffffff"][i%3]}`;d.appendChild(c)}
   document.body.appendChild(d);
 }
 function drawPanel(){
