@@ -281,6 +281,7 @@ function fly(src, c) {
 let S = null, ws = null, HELLO = {uid: 0, bot: "", app: "uno"}, sel = -1, lastSrc = null, pendFly = null, pendDraw = null, chatOpen = false, chatSeen = 0, pile = [];
 const gid = (() => { try { let g = localStorage.getItem("uno_gid"); if (!g) { g = Math.random().toString(36).slice(2, 12); localStorage.setItem("uno_gid", g); } return g; } catch (e) { return Math.random().toString(36).slice(2, 12); } })();
 let roomCode = (tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param) || new URLSearchParams(location.search).get("room") || "";
+const GTOKEN = new URLSearchParams(location.search).get("u") || "";   // set when opened as a Telegram Game
 const send = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
 const ini = n => (n || "?").trim()[0].toUpperCase();
 const avStyle = (i, p) => "background-color:" + AVC[i % 5] + (p && p.ph ? ";background-image:url('" + esc(p.ph) + "')" : "");
@@ -288,14 +289,15 @@ const copyText = t => { try { navigator.clipboard.writeText(t); } catch (e) {} }
 function connect() {
   if (!location.host) { $("#pc").textContent = "OPEN FROM YOUR SERVER URL"; return; }
   ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
-  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", name: MY, gid});
+  ws.onopen = () => send({t: "join", room: roomCode, init: (tg && tg.initData) || "", token: GTOKEN, name: MY, gid});
   ws.onmessage = e => { let d; try { d = JSON.parse(e.data); } catch (x) { return; } onMsg(d); };
   ws.onclose = () => { if (!S || S.phase === "lobby") $("#pc").textContent = "RECONNECTING…"; setTimeout(connect, 1500); };
 }
 function closeApp() {
   send({t: "leave"});
   try { ws.onclose = null; ws.close(); } catch (e) {}
-  if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200);
+  if (GTOKEN) document.body.innerHTML = '<p style="color:#fff;text-align:center;margin-top:40vh;font:600 18px sans-serif">You left the game.<br>Close this window.</p>';
+  else if (tg && tg.close) tg.close(); else setTimeout(() => location.reload(), 200);
 }
 function onMsg(d) {
   if (d.t === "hello") HELLO = d;
@@ -383,7 +385,7 @@ $("#plist").onclick = e => { const k = e.target.dataset.k; if (k) { send({t: "ki
 $("#copyL").onclick = () => { if (S) { copyText(S.link); toast("Invite link copied"); } };
 function share() {
   if (!S) return; const text = "Join my UNO game! Room " + S.code;
-  if (tg && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
+  if (tg && tg.initData && tg.openTelegramLink) tg.openTelegramLink("https://t.me/share/url?url=" + encodeURIComponent(S.link) + "&text=" + encodeURIComponent(text));
   else if (navigator.share) navigator.share({title: "UNO", text, url: S.link}).catch(() => {});
   else { copyText(S.link); toast("Invite link copied"); }
 }
