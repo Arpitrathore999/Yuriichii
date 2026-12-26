@@ -75,7 +75,7 @@ async def transcribe(audio: bytes, filename: str) -> str:
         result = await _client.audio.transcriptions.create(
             file=(filename, audio),
             model=STT_MODEL,
-            prompt="Elara ke saath Hinglish mein baatcheet. Haan yaar, kya chal raha hai?",
+            prompt="A casual chat with Elara in English.",
             temperature=0,
         )
         return (result.text or "").strip()
