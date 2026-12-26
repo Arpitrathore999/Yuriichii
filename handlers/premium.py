@@ -23,51 +23,51 @@ _domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
 WEB_URL = (os.getenv("PREMIUM_WEB_URL") or os.getenv("UNO_WEB_URL")
            or (f"https://{_domain}" if _domain else "")).rstrip("/")
 
+# Put your Terms & Policy page here (or set PREMIUM_TERMS_URL in env)
+TERMS_URL = os.getenv("PREMIUM_TERMS_URL", "")
+
 INTRO = (
-    "💓 <b>Elara Premium</b>\n\n"
-    "<blockquote>Earn more, pay less tax and stand out.</blockquote>\n"
-    "⏳ Buying again adds days on top of your remaining time.\n"
-    "⭐ Pay with Telegram Stars: <code>/epay</code>\n"
-    "🎁 Gift a friend: <code>/epay their_ID</code>\n"
-    "🆔 See your ID: <code>/id</code>\n\n"
-    f"💬 Any problem? Contact: {SUPPORT}"
+    "💓 <b>ᴇʟᴀʀᴀ ᴘʀᴇᴍɪᴜᴍ</b>\n\n"
+    "<blockquote><b>ᴇᴀʀɴ ᴍᴏʀᴇ, ᴘᴀʏ ʟᴇꜱꜱ ᴛᴀx ᴀɴᴅ ꜱᴛᴀɴᴅ ᴏᴜᴛ.</b></blockquote>\n"
+    "<blockquote>⏳ ʙᴜʏɪɴɢ ᴀɢᴀɪɴ ᴇxᴛᴇɴᴅꜱ ʏᴏᴜʀ ᴘʀᴇᴍɪᴜᴍ.\n"
+    "⭐ ᴘᴀʏ ᴡɪᴛʜ ᴛᴇʟᴇɢʀᴀᴍ ꜱᴛᴀʀꜱ : /epay\n"
+    "🎁 ɢɪꜰᴛ ᴀ ꜰʀɪᴇɴᴅ : <code>/epay their_ID</code>\n"
+    "🆔 ᴄʜᴇᴄᴋ ʏᴏᴜʀ ɪᴅ : /id</blockquote>\n"
+    f"💬 <b>ꜱᴜᴘᴘᴏʀᴛ :</b> {SUPPORT}"
 )
 FEATURES = (
-    "✨ <b>Premium Features</b>\n\n<blockquote>"
-    "💓 Premium look + <code>/setemoji</code>\n🎁 Daily: $5000\n⚔️ Kill: $200–400\n"
-    "🔢 400 kills and 400 robs a day\n🧾 Rob, give, games: only 5% tax\n"
-    "🛡️ <code>/protect 2d</code>\n🔎 <code>/check</code> protection time\n"
-    "📜 <code>/detail @username</code>\n🏦 30% of balance safe in wallet\n"
-    "🏆 Leaderboard par premium look</blockquote>"
-)
-TERMS = (
-    "📄 <b>Terms and Policy</b>\n\n"
-    "• Premium only applies to Elara bot game features.\n"
-    "• Edollers have no real money value.\n"
-    "• Premium starts as soon as payment arrives and ends when the time runs out.\n"
-    "• Paid but no Premium? Contact support; after checking we will activate or refund.\n"
-    "• Premium may be removed for cheating or bug abuse.\n"
-    f"• Payment support: {SUPPORT}"
+    "✨ <b>ᴘʀᴇᴍɪᴜᴍ ꜰᴇᴀᴛᴜʀᴇꜱ</b>\n\n<blockquote>"
+    "💓 ᴘʀᴇᴍɪᴜᴍ ʟᴏᴏᴋ + /setemoji\n"
+    "🎁 ᴅᴀɪʟʏ ʀᴇᴡᴀʀᴅ : $5000\n"
+    "⚔️ ᴋɪʟʟ ʀᴇᴡᴀʀᴅ : $200–400\n"
+    "🔢 400 ᴋɪʟʟꜱ ᴀɴᴅ 400 ʀᴏʙꜱ ᴅᴀɪʟʏ\n"
+    "🧾 ᴏɴʟʏ 5% ᴛᴀx\n"
+    "🛡️ <code>/protect 2d</code>\n"
+    "🔎 /check ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ\n"
+    "📜 <code>/detail @username</code>\n"
+    "🏦 30% ᴡᴀʟʟᴇᴛ ꜱᴀꜰᴇᴛʏ\n"
+    "🏆 ᴘʀᴇᴍɪᴜᴍ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ ʟᴏᴏᴋ</blockquote>"
 )
 
 
 def _menu(private: bool, gift: int = 0):
     rows = []
     if not private:
-        rows.append([Btn("💓 Buy in DM", url=f"https://t.me/{config.BOT_USERNAME}")])
+        rows.append([Btn("💓 ʙᴜʏ ɪɴ ᴅᴍ", url=f"https://t.me/{config.BOT_USERNAME}")])
     elif WEB_URL:
-        rows.append([Btn("💳 Pay Now", web_app=WebAppInfo(url=f"{WEB_URL}/premium?gift={gift}"))])
+        rows.append([Btn("💳 ᴘᴀʏ ɴᴏᴡ", web_app=WebAppInfo(url=f"{WEB_URL}/premium?gift={gift}"))])
     if private:
-        rows += [[Btn(f"⭐ {p[1]} • {p[2]} Stars", callback_data=f"prem:buy:{k}:{gift}")]
+        rows += [[Btn(f"⭐ {p[1].upper()} • {p[2]} ꜱᴛᴀʀꜱ", callback_data=f"prem:buy:{k}:{gift}")]
                  for k, p in PLANS.items()]
-    rows.append([Btn("✨ Features", callback_data=f"prem:features:{gift}"),
-                 Btn("📄 Terms and Policy", callback_data=f"prem:terms:{gift}")])
+    rows.append([Btn("✨ ꜰᴇᴀᴛᴜʀᴇꜱ", callback_data=f"prem:features:{gift}"),
+                 Btn("📄 ᴛᴇʀᴍꜱ ᴀɴᴅ ᴘᴏʟɪᴄʏ", url=TERMS_URL) if TERMS_URL else
+                 Btn("📄 ᴛᴇʀᴍꜱ ᴀɴᴅ ᴘᴏʟɪᴄʏ", callback_data=f"prem:terms:{gift}")])
     return KB(rows)
 
 
 async def _status(uid):
     until = premium_until(await get_user(uid))
-    return f"\n\n✅ Your premium is active till {until:%d %b %Y}." if until else ""
+    return f"\n\n✅ <b>ᴀᴄᴛɪᴠᴇ ᴛɪʟʟ :</b> {until:%d %b %Y}" if until else ""
 
 
 @app.on_message(filters.command(["premium", "pay"], prefixes=PREFIXES))
@@ -84,11 +84,11 @@ async def epay_cmd(_, m):
     gift = 0
     if len(m.command) > 1:
         if not m.command[1].isdigit():
-            return await m.reply("❌ Usage: <code>/epay</code> ya <code>/epay user_id</code>", parse_mode=ParseMode.HTML)
+            return await m.reply("❌ <b>ᴜꜱᴀɢᴇ: <code>/epay</code> ᴏʀ <code>/epay user_id</code></b>", parse_mode=ParseMode.HTML)
         gift = int(m.command[1])
         if not await get_user(gift):
-            return await m.reply("❌ User not found in Elara. Ask them to start the bot first.")
-    who = f"🎁 Gift for <code>{gift}</code>" if gift else "💓 Choose a plan"
+            return await m.reply("❌ <b>ᴜꜱᴇʀ ɴᴏᴛ ꜰᴏᴜɴᴅ ɪɴ ᴇʟᴀʀᴀ. ᴀꜱᴋ ᴛʜᴇᴍ ᴛᴏ ꜱᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ ꜰɪʀꜱᴛ.</b>", parse_mode=ParseMode.HTML)
+    who = f"🎁 <b>ɢɪꜰᴛ ꜰᴏʀ :</b> <code>{gift}</code>" if gift else "💓 <b>ᴄʜᴏᴏꜱᴇ ʏᴏᴜʀ ᴘʟᴀɴ</b>"
     await m.reply(who, parse_mode=ParseMode.HTML,
                   reply_markup=_menu(m.chat.type == ChatType.PRIVATE, gift))
 
@@ -115,7 +115,9 @@ async def premium_cb(_, q):
         if rest[0] in PLANS:
             await app.send_invoice(q.from_user.id, **_invoice(rest[0], q.from_user.id, gift))
         return await q.answer()
-    text = {"features": FEATURES, "terms": TERMS}.get(action, INTRO)
+    if action == "terms":  # only reachable while TERMS_URL is empty
+        return await q.answer("Terms page coming soon.", show_alert=True)
+    text = FEATURES if action == "features" else INTRO
     kb = _menu(private, gift)
     await q.message.edit_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
     await q.answer()
@@ -151,13 +153,13 @@ async def paid(_, m):
                                payer, int(pay.total_amount))
     except Exception as e:
         print(f"[PREMIUM] ACTIVATION FAILED target={target} charge={pay.telegram_payment_charge_id}: {e}", flush=True)
-        return await m.reply(f"⚠️ Payment received but activation got stuck. Contact {SUPPORT}.")
+        return await m.reply(f"⚠️ <b>ᴘᴀʏᴍᴇɴᴛ ʀᴇᴄᴇɪᴠᴇᴅ ʙᴜᴛ ᴀᴄᴛɪᴠᴀᴛɪᴏɴ ɢᴏᴛ ꜱᴛᴜᴄᴋ. ᴄᴏɴᴛᴀᴄᴛ {SUPPORT}.</b>", parse_mode=ParseMode.HTML)
     if not until:
         return
-    await m.reply(f"💓 Premium active till {until:%d %b %Y}!")
+    await m.reply(f"💓 <b>ᴘʀᴇᴍɪᴜᴍ ᴀᴄᴛɪᴠᴇ ᴛɪʟʟ {until:%d %b %Y}!</b>", parse_mode=ParseMode.HTML)
     if target != payer:
         try:
-            await app.send_message(target, f"🎁 You received Elara Premium as a gift, active till {until:%d %b %Y}!")
+            await app.send_message(target, f"🎁 <b>ʏᴏᴜ ʀᴇᴄᴇɪᴠᴇᴅ ᴇʟᴀʀᴀ ᴘʀᴇᴍɪᴜᴍ ᴀꜱ ᴀ ɢɪꜰᴛ, ᴀᴄᴛɪᴠᴇ ᴛɪʟʟ {until:%d %b %Y}!</b>", parse_mode=ParseMode.HTML)
         except Exception:
             pass
 
@@ -180,7 +182,7 @@ def _verify_init(init):
 
 async def page(request):
     html = (Path(__file__).resolve().parent.parent / "webapp" / "premium.html").read_text("utf-8")
-    plans = [{"id": k, "label": p[1], "stars": p[2]} for k, p in PLANS.items()]
+    plans = [{"id": k, "label": p[1], "stars": p[2], "days": p[0]} for k, p in PLANS.items()]
     return web.Response(text=html.replace("__PLANS__", json.dumps(plans)), content_type="text/html")
 
 
@@ -211,7 +213,7 @@ async def detail_cmd(_, m):
         uid = reply.from_user.id
     elif len(m.command) == 2:
         if not await is_premium(m.from_user.id):
-            return await m.reply("💓 History by username is Premium only. /premium")
+            return await m.reply("💓 <b>ʜɪꜱᴛᴏʀʏ ʙʏ ᴜꜱᴇʀɴᴀᴍᴇ ɪꜱ ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ. /premium</b>", parse_mode=ParseMode.HTML)
         key = m.command[1].lstrip("@")
         if key.isdigit():
             uid = int(key)
@@ -219,10 +221,10 @@ async def detail_cmd(_, m):
             found = await db["users"].find_one({"username": {"$regex": f"^{__import__('re').escape(key)}$", "$options": "i"}})
             uid = found["_id"] if found else 0
     else:
-        return await m.reply("❌ Reply to a user or use <code>/detail @username</code>", parse_mode=ParseMode.HTML)
+        return await m.reply("❌ <b>ʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴏʀ ᴜꜱᴇ <code>/detail @username</code></b>", parse_mode=ParseMode.HTML)
     doc = await get_user(uid)
     if not doc:
-        return await m.reply("❌ User not found.")
+        return await m.reply("❌ <b>ᴜꜱᴇʀ ɴᴏᴛ ꜰᴏᴜɴᴅ.</b>", parse_mode=ParseMode.HTML)
     rows = await db["economy_transactions"].find({"user_id": uid}).sort("created_at", -1).limit(8).to_list(8)
     hist = "\n".join(f"• {r['type'].replace('_', ' ')}: <code>{r['amount']:+}</code>" for r in rows) or "No history yet."
     await m.reply(f"📜 <b>{escape(doc.get('first_name') or str(uid))}</b>\n"

@@ -374,7 +374,7 @@ async def economy_kill(_, message):
         )
 
     if reason == "daily_limit":
-        return await message.reply(f"⛔ Daily limit ({result['limit']}) reached. /premium")
+        return await message.reply(f"⛔ <b>ᴅᴀɪʟʏ ʟɪᴍɪᴛ ({result['limit']}) ʀᴇᴀᴄʜᴇᴅ. /premium</b>", parse_mode=ParseMode.HTML)
 
     if reason == "protected":
         return await message.reply(
@@ -529,7 +529,7 @@ async def economy_rob(_, message):
         )
 
     if reason == "daily_limit":
-        return await message.reply(f"⛔ Daily limit ({result['limit']}) reached. /premium")
+        return await message.reply(f"⛔ <b>ᴅᴀɪʟʏ ʟɪᴍɪᴛ ({result['limit']}) ʀᴇᴀᴄʜᴇᴅ. /premium</b>", parse_mode=ParseMode.HTML)
 
     if reason == "protected":
         return await message.reply(
@@ -648,7 +648,7 @@ async def economy_wallet(_, message):
     )
     if not result["ok"]:
         if result["reason"] == "premium_only":
-            return await message.reply("💓 Saving money in the wallet is Premium only. /premium")
+            return await message.reply("💓 <b>ꜱᴀᴠɪɴɢ ᴍᴏɴᴇʏ ɪɴ ᴛʜᴇ ᴡᴀʟʟᴇᴛ ɪꜱ ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ. /premium</b>", parse_mode=ParseMode.HTML)
         if result["reason"] == "wallet_limit":
             return await message.reply(f"❌ <b>ᴡᴀʟʟᴇᴛ ʟɪᴍɪᴛ ʀᴇᴀᴄʜᴇᴅ.</b>\n<i>ᴍᴀx — <code>{result['maximum']}</code> $</i>", parse_mode=ParseMode.HTML)
         if result["reason"] == "insufficient":
@@ -717,7 +717,7 @@ async def economy_protect(_, message):
     result = await protect_user(message.from_user.id, 2 if message.command[1].lower() == "2d" else 1)
     if not result["ok"]:
         if result["reason"] == "premium_only":
-            return await message.reply("💓 2 day protection is Premium only. /premium")
+            return await message.reply("💓 <b>2 ᴅᴀʏ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ɪꜱ ᴘʀᴇᴍɪᴜᴍ ᴏɴʟʏ. /premium</b>", parse_mode=ParseMode.HTML)
         if result["reason"] == "already_protected":
             return await message.reply("🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴀᴄᴛɪᴠᴇ.</b>")
         if result["reason"] == "insufficient":
@@ -767,7 +767,7 @@ async def economy_check(_, message):
     result = await check_user(message.from_user.id, target.id)
     if not result["ok"]:
         if result["reason"] == "premium_only":
-            return await message.reply("💓 Checking protection time is an Elara Premium feature.\n✨ Unlock it → /premium")
+            return await message.reply("💓 <b>ᴄʜᴇᴄᴋɪɴɢ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴛɪᴍᴇ ɪꜱ ᴀɴ ᴇʟᴀʀᴀ ᴘʀᴇᴍɪᴜᴍ ꜰᴇᴀᴛᴜʀᴇ.\n✨ ᴜɴʟᴏᴄᴋ ɪᴛ → /premium</b>", parse_mode=ParseMode.HTML)
         return await message.reply("❌ <b>ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
     doc = result["target"]
@@ -812,7 +812,7 @@ async def economy_check(_, message):
 async def economy_setemoji(_, message):
     await _ensure_from_message(message)
     if not await is_premium(message.from_user.id):
-        return await message.reply("💓 Only Elara Premium members can set a custom emoji.\n✨ Unlock it → /premium")
+        return await message.reply("💓 <b>ᴏɴʟʏ ᴇʟᴀʀᴀ ᴘʀᴇᴍɪᴜᴍ ᴍᴇᴍʙᴇʀꜱ ᴄᴀɴ ꜱᴇᴛ ᴀ ᴄᴜꜱᴛᴏᴍ ᴇᴍᴏᴊɪ.\n✨ ᴜɴʟᴏᴄᴋ ɪᴛ → /premium</b>", parse_mode=ParseMode.HTML)
     if len(message.command or []) != 2:
         return await message.reply(
             "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/setemoji 😎</code>\n\n"
