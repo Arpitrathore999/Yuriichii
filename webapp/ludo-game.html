@@ -147,10 +147,10 @@ function draw(){const me=S.players[S.me],nk=me?(7-me.seat)%4:3;if(nk!=k){k=nk;bo
  $('code').textContent=S.code;seats();
  fit();tokens();
  $('b').querySelectorAll('.k').forEach(t=>{if(!S.players.some(p=>p.seat==t.id[0]))t.remove()});
- $('log').textContent=(S.me<0?'👁 Aap dekh rahe ho · ':'')+S.log;$('eye').textContent='👁 '+S.spec.length;overlay();if(rolls!=null&&S.n>rolls)roll3d(S.face,S.who);rolls=S.n;
+ $('log').textContent=(S.me<0?'👁 You are watching · ':'')+S.log;$('eye').textContent='👁 '+S.spec.length;overlay();if(rolls!=null&&S.n>rolls)roll3d(S.face,S.who);rolls=S.n;
  const key=S.phase+S.turn;if(key!=draw.key){if(S.phase=='over')tune([523,523,659,784,659,1047],'square');else if(S.phase=='play'&&S.turn==S.me)tune([660,880])}draw.key=key;last=S.seq}
 for(const e of['😂','🔥','❤️','😭','😡','🎉','👏']){const b=document.createElement('button');b.textContent=e;b.onclick=()=>send({t:'emo',e});$('emo').append(b)}
-$('eye').onclick=()=>{const m=S?.spec.length?'👁 Dekh rahe hain:\n'+S.spec.join('\n'):'Abhi koi spectator nahi';inTg&&tg.showAlert?tg.showAlert(m):alert(m)};
+$('eye').onclick=()=>{const m=S?.spec.length?'👁 Watching:\n'+S.spec.join('\n'):'No spectators yet';inTg&&tg.showAlert?tg.showAlert(m):alert(m)};
 $('snd').onclick=()=>{mute=!mute;$('snd').textContent=mute?'🔇':'🔊'};
 $('exit').onclick=()=>{const go=ok=>{if(!ok)return;gone=true;send({t:'leave'});setTimeout(()=>{if(GTOKEN){ws.close();document.body.innerHTML='<p style="margin-top:40vh;font-size:18px;text-align:center">You left the game.<br>Close this window.</p>'}else tg?.close()},200)};inTg&&tg.showConfirm?tg.showConfirm('Leave game?',go):go(confirm('Leave game?'))};
 function connect(){ws=new WebSocket(location.origin.replace('http','ws')+'/ludo/ws');

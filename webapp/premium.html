@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elara Premium</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+body{margin:0;padding:20px;font-family:system-ui;background:#14081c;color:#fff}
+h1{text-align:center;color:#ff7ac8}
+.card{background:#24102f;border:1px solid #7a2c78;border-radius:16px;padding:14px;margin:12px 0;line-height:1.8}
+button{width:100%;padding:16px;margin:6px 0;border:0;border-radius:14px;background:#e0428f;color:#fff;font-size:17px;font-weight:700}
+small{color:#c9a9d6}#msg{text-align:center}
+</style>
+<h1>💓 Elara Premium</h1>
+<div class="card">🎁 $5000 daily<br>⚔️ $200–400 per kill<br>🔢 400 kills + 400 robs/day<br>🧾 5% tax<br>🛡️ 2 day protection<br>🏦 30% wallet safe<br>✨ Custom emoji, /check, /detail</div>
+<div id="plans"></div><p id="msg"></p>
+<small>Buying again before expiry extends your time. Terms: /premium → Terms and Policy in the bot.</small>
+<script>
+const tg=window.Telegram.WebApp, gift=new URLSearchParams(location.search).get('gift')||'0', msg=document.getElementById('msg');
+tg.ready(); tg.expand();
+for(const p of __PLANS__){
+  const b=document.createElement('button');
+  b.textContent=`${p.label} • ⭐ ${p.stars}`;
+  b.onclick=async()=>{
+    b.disabled=true; msg.textContent='Loading…';
+    try{
+      const r=await fetch('/premium/invoice?'+new URLSearchParams({init:tg.initData,plan:p.id,gift}));
+      const d=await r.json();
+      if(!d.link) throw new Error(d.error);
+      msg.textContent='';
+      tg.openInvoice(d.link,s=>{msg.textContent=s==='paid'?'✅ Payment done! Check the bot chat.':''; b.disabled=false;});
+    }catch(e){msg.textContent=e.message||'Error, please try again.'; b.disabled=false;}
+  };
+  document.getElementById('plans').appendChild(b);
+}
+</script>
