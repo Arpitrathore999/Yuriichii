@@ -23,7 +23,7 @@ SOCIAL_COMMANDS = [
 
 ALL_COMMANDS = SOCIAL_COMMANDS + [
     # Handlers
-    "start", "ai", "voice", "ping", "speedtest", "spt",
+    "start", "ai", "giftpremium", "voice", "ping", "speedtest", "spt",
     "broadcast", "gcast", "adminpanel", "adminuser",
     "cancelbroadcast", "adminhelp", "stats",
     "addgif", "addcaption", "socialgifs", "socialcaptions",
