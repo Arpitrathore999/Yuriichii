@@ -1,191 +1,20 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090a0d">
-<title>Elara Premium</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b0910"><title>Elara Premium — Official Checkout</title><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet"><script src="https://telegram.org/js/telegram-web-app.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <style>
-:root{
-  color-scheme:dark;--bg:#090a0d;--panel:#111318;--panel2:#171a20;
-  --gold:#d8bd83;--gold2:#f0dfb8;--muted:#92949c;--line:#ffffff12;
-  --white:#f5f2eb;--green:#b7d6b0;
-}
-*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
-html{background:var(--bg);scroll-behavior:smooth}
-body{
-  min-height:100vh;color:var(--white);font:400 14px/1.5 "DM Sans",system-ui,sans-serif;
-  background:radial-gradient(ellipse at 50% -15%,#6b57301c,transparent 48%),var(--bg);
-}
-button{font:inherit}
-main{width:min(100%,480px);margin:auto;padding:24px 19px calc(120px + env(safe-area-inset-bottom))}
-.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:26px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.16em;font-size:12px}
-.brand-mark{width:30px;height:30px;border:1px solid #d8bd8366;border-radius:10px;display:grid;place-items:center;color:var(--gold);font-size:16px}
-.status{font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--green);border:1px solid #b7d6b033;border-radius:30px;padding:6px 9px}
-.hero{text-align:center;padding:8px 5px 23px}
-.eyebrow{color:var(--gold);font-size:10px;font-weight:700;letter-spacing:.27em;text-transform:uppercase}
-h1{font:700 clamp(36px,10vw,48px)/1.08 "Playfair Display",Georgia,serif;letter-spacing:-.035em;margin:12px 0 10px}
-h1 span{color:var(--gold2)}
-.sub{color:var(--muted);max-width:310px;margin:0 auto;font-size:13px;line-height:1.7}
-.pass{
-  position:relative;overflow:hidden;min-height:185px;border:1px solid #d8bd8355;border-radius:22px;
-  padding:21px;background:linear-gradient(130deg,#27231b,#171716 54%,#242018);
-  box-shadow:0 18px 55px #0008,inset 0 1px #ffffff0b;
-}
-.pass:before{content:"";position:absolute;width:210px;height:210px;border:1px solid #d8bd8322;border-radius:50%;right:-65px;top:-105px;box-shadow:0 0 0 22px #d8bd8308,0 0 0 46px #d8bd8305}
-.pass:after{content:"";position:absolute;width:130px;height:130px;border:1px solid #d8bd8318;border-radius:50%;right:0;bottom:-95px}
-.pass-head{display:flex;justify-content:space-between;align-items:flex-start;position:relative;z-index:1}
-.pass-label{font-size:9px;letter-spacing:.2em;color:#cbb98f;text-transform:uppercase}
-.pass-gem{width:36px;height:36px;border-radius:12px;background:#d8bd8314;border:1px solid #d8bd8340;display:grid;place-items:center;color:var(--gold2);font-size:17px}
-.pass-title{position:relative;z-index:1;margin-top:24px;font:600 27px/1.1 "Playfair Display",Georgia,serif;color:#f2e5c9}
-.pass-user{position:relative;z-index:1;margin-top:7px;color:#aaa18f;font-size:12px}
-.pass-foot{position:absolute;bottom:18px;right:20px;color:#c9b98f;font-size:9px;letter-spacing:.2em}
-.section-head{display:flex;align-items:center;justify-content:space-between;margin:27px 2px 12px}
-.section-head h2{font-size:13px;font-weight:700;letter-spacing:.04em}
-.section-head span{font-size:10px;color:var(--muted)}
-.benefits{display:grid;grid-template-columns:1fr 1fr;gap:9px}
-.benefit{background:linear-gradient(145deg,#15171c,#101115);border:1px solid var(--line);border-radius:15px;padding:13px 12px;min-height:82px}
-.benefit .ico{font-size:15px;color:var(--gold);margin-bottom:8px}
-.benefit strong{display:block;font-size:13px;font-weight:700}
-.benefit small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
-.plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.plan{
-  position:relative;text-align:left;color:var(--white);background:#121419;border:1px solid #ffffff19;
-  border-radius:17px;padding:15px 13px;min-height:133px;cursor:pointer;transition:border-color .2s,background .2s,transform .2s;
-}
-.plan:active{transform:scale(.985)}
-.plan[aria-pressed=true]{border-color:#d8bd83;background:linear-gradient(145deg,#292419,#171713);box-shadow:inset 0 0 0 1px #d8bd8322}
-.plan .duration{font-size:11px;color:#c5c1b7;font-weight:600}
-.plan .price{display:block;font:700 27px/1.2 "Playfair Display",Georgia,serif;color:var(--gold2);margin:10px 0 5px}
-.plan .detail{font-size:10px;color:var(--muted)}
-.plan .selected{display:none;position:absolute;right:10px;top:10px;color:var(--gold);font-size:12px}
-.plan[aria-pressed=true] .selected{display:block}
-.note{display:flex;gap:9px;align-items:flex-start;margin:15px 2px 0;color:var(--muted);font-size:10px;line-height:1.6}
-.note b{color:var(--gold);font-size:13px}
-.bar{
-  position:fixed;z-index:5;left:0;right:0;bottom:0;padding:13px 19px calc(13px + env(safe-area-inset-bottom));
-  background:linear-gradient(180deg,#090a0d00,#090a0df2 22%);backdrop-filter:blur(14px);
-}
-.bar-inner{width:min(100%,442px);margin:auto}
-#pay{
-  display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:53px;border:1px solid #f0dfb866;
-  border-radius:15px;background:linear-gradient(110deg,#e6d2a5,#c5a66b);color:#17140e;
-  font-size:14px;font-weight:700;letter-spacing:.015em;cursor:pointer;box-shadow:0 8px 28px #c5a66b24;
-}
-#pay:disabled{opacity:.55;cursor:wait}
-#msg{text-align:center;color:var(--muted);font-size:10px;margin-top:8px;min-height:15px}
-button:focus-visible{outline:2px solid var(--gold2);outline-offset:3px}
-@media(min-width:520px){main{padding-top:30px}}
-@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto;transition:none!important}}
-</style>
-</head>
-<body>
-<main>
-  <header class="top">
-    <div class="brand"><span class="brand-mark">E</span><span>ELARA</span></div>
-    <span class="status">✦ EXCLUSIVE ACCESS</span>
-  </header>
-
-  <section class="hero">
-    <div class="eyebrow">A higher class of play</div>
-    <h1>Elara <span>Premium</span></h1>
-    <p class="sub">More rewards. More freedom. A little more luxury in every game.</p>
-  </section>
-
-  <section class="pass" aria-label="Premium member pass">
-    <div class="pass-head">
-      <div class="pass-label">ELARA · MEMBER PASS</div>
-      <div class="pass-gem">✦</div>
-    </div>
-    <div>
-      <div class="pass-title">Premium Member</div>
-      <div class="pass-user" id="who">Your exclusive access begins here</div>
-    </div>
-    <div class="pass-foot">EST. ELARA</div>
-  </section>
-
-  <div class="section-head"><h2>Premium privileges</h2><span>YOUR ADVANTAGES</span></div>
-  <section class="benefits">
-    <article class="benefit"><div class="ico">✧</div><strong>$5,000 daily reward</strong><small>Claim more every day</small></article>
-    <article class="benefit"><div class="ico">⚔</div><strong>$200–400 per kill</strong><small>Higher game rewards</small></article>
-    <article class="benefit"><div class="ico">∞</div><strong>400 daily kills & robs</strong><small>More room to play</small></article>
-    <article class="benefit"><div class="ico">◇</div><strong>Only 5% tax</strong><small>Keep more of your earnings</small></article>
-    <article class="benefit"><div class="ico">▣</div><strong>2-day protection</strong><small>Extra account protection</small></article>
-    <article class="benefit"><div class="ico">◈</div><strong>30% wallet safety</strong><small>Protection from robbery</small></article>
-    <article class="benefit" style="grid-column:1/-1;min-height:auto"><div class="ico">✦</div><strong>Exclusive tools unlocked</strong><small>Custom emoji · /check · /detail</small></article>
-  </section>
-
-  <div class="section-head"><h2>Choose your membership</h2><span>SECURE CHECKOUT</span></div>
-  <section class="plan-grid" id="plans" aria-label="Premium plans"></section>
-  <p class="note"><b>ⓘ</b><span>Payments are securely processed with Telegram Stars. Your membership is activated after successful payment. Existing Premium time is extended.</span></p>
-</main>
-
-<div class="bar"><div class="bar-inner">
-  <button id="pay" type="button"><span>✦</span><span id="pay-label">Continue with Telegram Stars</span></button>
-  <p id="msg">Secure payment · Telegram Stars</p>
-</div></div>
-
+:root{color-scheme:dark;--bg:#0b0910;--panel:#15111d;--panel2:#1b1525;--line:#ffffff16;--text:#f7f1fb;--muted:#aaa0b5;--purple:#b77aff;--pink:#e8a6ff;--green:#8bd9b0;--danger:#ff9baf}*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 8% 0%,#532c7133,transparent 38%),radial-gradient(ellipse at 100% 40%,#7e3f7420,transparent 35%),var(--bg);color:var(--text);font:14px/1.55 'DM Sans',sans-serif}main{width:min(100% - 28px,620px);margin:auto;padding:22px 0 120px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:30px}.brand{font-weight:800;letter-spacing:.2em}.brand b{color:var(--pink);font-size:22px;margin-right:9px}.secure{font-size:10px;color:var(--green);border:1px solid #8bd9b044;padding:6px 10px;border-radius:30px;letter-spacing:.08em}.hero{text-align:center;margin:16px 0 24px}.eyebrow{font-size:10px;letter-spacing:.24em;color:var(--pink);font-weight:700}.hero h1{font:700 clamp(36px,9vw,48px)/1.1 'Playfair Display',serif;margin:9px 0}.hero h1 span{color:var(--pink)}.hero p{color:var(--muted);margin:0}.card{background:linear-gradient(145deg,#1b1525,#120f18);border:1px solid var(--line);border-radius:20px;padding:18px;margin:14px 0;box-shadow:0 18px 45px #0004}.head{font-weight:800;margin-bottom:13px;display:flex;justify-content:space-between}.head small{font-size:10px;color:var(--muted);font-weight:500}.plans{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan{border:1px solid var(--line);background:#100d16;color:var(--text);border-radius:15px;padding:15px;text-align:left;cursor:pointer}.plan[aria-pressed=true]{border-color:var(--purple);background:linear-gradient(145deg,#38234b,#1b1425);box-shadow:inset 0 0 0 1px #b77aff22}.plan .name{font-weight:700}.plan .price{display:block;font-size:29px;font-weight:800;color:var(--pink);margin:7px 0 0}.plan small{color:var(--muted)}.tag{font-size:9px;color:#d9b6ff;border:1px solid #b77aff55;border-radius:30px;padding:3px 7px;float:right}.field{display:block;margin:12px 0}.field span{display:block;font-size:12px;color:#ded2e9;margin-bottom:6px;font-weight:700}.field input{width:100%;border:1px solid #ffffff20;background:#0e0b14;color:white;border-radius:12px;padding:13px;font:inherit;outline:none}.field input:focus{border-color:var(--purple)}.payrow{display:flex;gap:14px;align-items:center}.qr{width:128px;height:128px;flex:0 0 128px;background:white;border-radius:12px;padding:8px;display:grid;place-items:center}.qr img{max-width:100%}.upi{min-width:0;flex:1}.upi-id{font-size:15px;font-weight:800;color:var(--pink);overflow-wrap:anywhere}.copy{margin-top:7px;background:#2a1d38;color:#e6ccff;border:1px solid #b77aff55;border-radius:9px;padding:8px 11px;font-weight:700}.paylink{display:inline-block;margin-top:9px;color:#e5c9ff;text-decoration:none;font-size:12px}.info{font-size:11px;color:var(--muted);margin-top:12px}.submit{width:100%;border:0;border-radius:13px;padding:15px;background:linear-gradient(100deg,#b77aff,#e8a6ff);color:#160d20;font:800 14px 'DM Sans';cursor:pointer;margin-top:8px}.submit:disabled{opacity:.5}.msg{min-height:20px;text-align:center;color:var(--muted);font-size:12px;margin-top:10px}.success{color:var(--green)}.warn{border-left:2px solid var(--purple);padding:10px 12px;background:#b77aff0d;color:var(--muted);font-size:11px;border-radius:0 10px 10px 0}.footer{text-align:center;color:#756b80;font-size:10px;margin-top:25px}@media(max-width:390px){.payrow{align-items:flex-start}.qr{width:104px;height:104px;flex-basis:104px}.upi-id{font-size:13px}}
+</style></head><body><main>
+<header class="top"><div class="brand"><b>✦</b> ELARA</div><div class="secure">● OFFICIAL CHECKOUT</div></header>
+<section class="hero"><div class="eyebrow">MEMBERSHIP · EXCLUSIVE ACCESS</div><h1>Elara <span>Premium</span></h1><p>Unlock more rewards. Play with more privileges.</p></section>
+<section class="card"><div class="head">Choose your plan <small>INR · UPI</small></div><div class="plans" id="plans"></div></section>
+<section class="card"><div class="head">Account details <small>REQUIRED</small></div><label class="field"><span>Telegram ID / Username receiving Premium</span><input id="target" placeholder="e.g. 123456789 or @username" autocomplete="off"></label><div class="info">Enter the Elara account that should receive Premium. The account must have started the bot.</div></section>
+<section class="card"><div class="head">Pay with UPI <small>MANUAL VERIFICATION</small></div><div class="payrow"><div class="qr" id="qr"></div><div class="upi"><div class="info">Pay the exact selected amount to</div><div class="upi-id">8982566129@fam</div><button class="copy" id="copy" type="button">Copy UPI ID</button><br><a class="paylink" id="upiLink" href="#">Open UPI app ↗</a></div></div><div class="info" id="amountNote">Pay ₹49 for the 1 Month plan.</div><label class="field"><span>UPI UTR / Transaction ID</span><input id="utr" placeholder="Enter 12-digit UTR / reference" maxlength="30" autocomplete="off"></label><div class="warn">Submit only after completing the UPI payment. Your request will remain pending until the Elara owner checks the transaction in their UPI app. Premium is not activated instantly.</div><button class="submit" id="submit">I HAVE PAID · SUBMIT REQUEST</button><div class="msg" id="msg" role="status"></div></section>
+<section class="card"><div class="head">What happens next?</div><div class="info">01 · Complete payment in your UPI app.<br>02 · Enter the UTR shown in your payment receipt.<br>03 · Owner verifies and approves the request.<br>04 · Premium is activated for the Telegram account you entered.</div></section>
+<div class="footer">Elara Bot · Official Premium Checkout<br>Need help? @YuniteCrew</div></main>
 <script>
-const tg=window.Telegram&&window.Telegram.WebApp;
-const $=id=>document.getElementById(id);
-const gift=new URLSearchParams(location.search).get('gift')||'0';
-const plans=__PLANS__;
-let chosen=plans[plans.length-1];
-
-if(tg){
-  tg.ready();tg.expand();
-  try{tg.setHeaderColor('#090a0d');tg.setBackgroundColor('#090a0d');}catch(e){}
-}
-const userName=tg&&tg.initDataUnsafe&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name;
-$('who').textContent=gift!=='0'?'GIFT MEMBERSHIP · USER #'+gift:(userName?userName+' · Your member pass':'Your exclusive access begins here');
-
-function updatePay(){
-  $('pay-label').textContent='Pay '+chosen.stars+' Stars · '+chosen.label;
-}
-plans.forEach((p,index)=>{
-  const b=document.createElement('button');
-  b.type='button';b.className='plan';
-  b.setAttribute('aria-pressed',String(p.id===chosen.id));
-  const save=plans[0].stars*(p.days/plans[0].days)-p.stars;
-  const detail=save>0?'Save '+Math.round(save)+' Stars':p.days+' days of access';
-  b.innerHTML='<span class="selected">✓</span><span class="duration">'+p.label+'</span><strong class="price">⭐ '+p.stars+'</strong><span class="detail">'+detail+'</span>';
-  b.addEventListener('click',()=>{
-    chosen=p;
-    document.querySelectorAll('.plan').forEach(x=>x.setAttribute('aria-pressed','false'));
-    b.setAttribute('aria-pressed','true');
-    updatePay();
-  });
-  $('plans').appendChild(b);
-});
-updatePay();
-
-$('pay').addEventListener('click',async()=>{
-  const pay=$('pay'),msg=$('msg');
-  if(!tg||!tg.initData){msg.textContent='Please open this page inside Telegram.';return;}
-  pay.disabled=true;msg.textContent='Preparing your secure invoice…';
-  try{
-    const query=new URLSearchParams({init:tg.initData,plan:chosen.id,gift});
-    const response=await fetch('/premium/invoice?'+query.toString(),{method:'GET',credentials:'same-origin'});
-    const data=await response.json();
-    if(!response.ok||!data.link)throw new Error(data.error||'Could not create invoice.');
-    tg.openInvoice(data.link,status=>{
-      if(status==='paid'){
-        pay.disabled=true;$('pay-label').textContent='Premium activated';msg.textContent='Payment successful. Check your Elara chat.';
-        setTimeout(()=>tg.close(),1800);
-      }else{
-        pay.disabled=false;msg.textContent=status==='failed'?'Payment failed. Please try again.':'Payment not completed.';
-      }
-    });
-  }catch(error){
-    msg.textContent=error&&error.message?error.message:'Something went wrong. Please try again.';
-    pay.disabled=false;
-  }
-});
-</script>
-</body>
-</html>
+const tg=window.Telegram?.WebApp;const $=id=>document.getElementById(id);const plans=__PLANS__;const giftTarget=new URLSearchParams(location.search).get('gift')||'';let selected=plans.find(p=>p.id==='1m')||plans[0];if(giftTarget&&giftTarget!=='0')$('target').value=giftTarget;if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#0b0910');tg.setBackgroundColor('#0b0910')}catch(e){}}
+const initData=tg?.initData||'';
+function upiUri(){return 'upi://pay?'+new URLSearchParams({pa:'8982566129@fam',pn:'Elara Bot',am:String(selected.inr),cu:'INR',tn:'Elara Premium '+selected.label}).toString()}
+function draw(){ $('plans').innerHTML='';plans.forEach(p=>{const b=document.createElement('button');b.type='button';b.className='plan';b.setAttribute('aria-pressed',String(p.id===selected.id));b.innerHTML='<span class="tag">'+(p.id==='1m'?'POPULAR':'BEST VALUE')+'</span><div class="name">'+p.label+'</div><strong class="price">₹'+p.inr+'</strong><small>'+p.days+' days access</small>';b.onclick=()=>{selected=p;draw()};$('plans').appendChild(b)});$('amountNote').textContent='Pay exactly ₹'+selected.inr+' for the '+selected.label+' plan.';$('upiLink').href=upiUri();$('qr').innerHTML='';if(window.QRCode)new QRCode($('qr'),{text:upiUri(),width:112,height:112,colorDark:'#111111',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M});}
+draw();$('copy').onclick=async()=>{try{await navigator.clipboard.writeText('8982566129@fam');$('copy').textContent='Copied ✓'}catch(e){$('msg').textContent='UPI ID: 8982566129@fam'}};
+$('submit').onclick=async()=>{const target=$('target').value.trim(),utr=$('utr').value.trim().toUpperCase();if(!tg||!initData){$('msg').textContent='Please open this page from the Elara bot in Telegram.';return}if(!target){$('msg').textContent='Enter the Telegram ID or username receiving Premium.';return}if(!/^[A-Z0-9]{8,30}$/.test(utr)){$('msg').textContent='Enter a valid UTR / transaction reference.';return}const btn=$('submit');btn.disabled=true;$('msg').textContent='Submitting your payment request…';try{const r=await fetch('/premium/upi/submit',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({init_data:initData,plan:selected.id,target,utr})});const data=await r.json();if(!r.ok)throw new Error(data.error||'Could not submit request.');$('msg').className='msg success';$('msg').textContent='Request submitted. Wait for owner verification. Reference: '+data.order_id.slice(0,10);btn.textContent='REQUEST SUBMITTED';$('utr').disabled=true;$('target').disabled=true;}catch(e){$('msg').className='msg';$('msg').textContent=e.message||'Something went wrong.';btn.disabled=false}};
+</script></body></html>
