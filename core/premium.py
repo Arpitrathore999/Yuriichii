@@ -15,8 +15,8 @@ ELARA_ID = 8899359004
 
 # plan id -> (days, label, stars, INR shown for reference)
 PLANS = {
-    "1m": (30, "1 Month", int(os.getenv("PREMIUM_STARS_1M", "35")), 49),
-    "2m": (60, "2 Months", int(os.getenv("PREMIUM_STARS_2M", "65")), 89),
+    "1m": (30, "1 Month", int(os.getenv("PREMIUM_STARS_1M", "39")), 49),
+    "2m": (60, "2 Months", int(os.getenv("PREMIUM_STARS_2M", "69")), 89),
 }
 LIMITS = {"kill": (200, 400), "rob": (200, 400)}  # (normal, premium)
 
