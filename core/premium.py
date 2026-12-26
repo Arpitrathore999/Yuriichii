@@ -18,7 +18,7 @@ from core.premium import PLANS, activate, is_premium, premium_until
 from database.mongo import db
 
 PREFIXES = ["/", ".", "!"]
-SUPPORT = os.getenv("PREMIUM_SUPPORT", "@your_username")
+SUPPORT = os.getenv("PREMIUM_SUPPORT", "@ElaraSupporBot")
 _domain = os.getenv("RAILWAY_PUBLIC_DOMAIN", "")
 WEB_URL = (os.getenv("PREMIUM_WEB_URL") or os.getenv("UNO_WEB_URL")
            or (f"https://{_domain}" if _domain else "")).rstrip("/")
