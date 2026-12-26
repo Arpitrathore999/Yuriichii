@@ -1,7 +1,7 @@
 def load_handlers():
     """Load all bot modules without allowing one optional module to kill startup."""
     modules = [
-        "handlers.start", "handlers.ai", "handlers.social", "handlers.economy",
+        "handlers.start", "handlers.ai", "handlers.social", "handlers.economy", "handlers.premium",
         "handlers.admin", "handlers.ping", "handlers.broadcast",
         "management.control", "management.bans", "management.filter", "handlers.bangc",
         "management.greetings", "management.lock", "management.pin", "handlers.friends",

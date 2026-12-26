@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import config
 from database.mongo import users as users_collection, mongo_client, db
+from .premium import is_premium, tax_rate, use_quota, release_quota, expire_premium
 from .database import (
     ensure_user,
     get_user,
@@ -27,8 +28,10 @@ PROTECTION_DURATION = timedelta(days=1)
 DAILY_REWARD_MIN = 2000
 DAILY_REWARD_MAX = 2000
 
-KILL_REWARD_MIN = 300
-KILL_REWARD_MAX = 500
+KILL_REWARD_MIN = 100
+KILL_REWARD_MAX = 200
+PREMIUM_KILL_MIN, PREMIUM_KILL_MAX = 200, 400
+PREMIUM_DAILY = 5000
 KILL_XP_MIN = 20
 KILL_XP_MAX = 50
 
@@ -53,16 +56,16 @@ OWNER_ID = int(getattr(config, "OWNER_ID", 0) or 0)
 
 # ─── Rob Roast Messages ───────────────────────────────────────────────────────
 ELARA_ROASTS = [
-    "ᴀʀʀᴇ ʙʜᴀɪ, ᴀᴘɴᴀ ʜɪ ʙᴀʟᴀɴᴄᴇ ᴅᴇᴋʜ ʟᴇ ᴘᴇʜʟᴇ 😭",
-    "ᴛᴜ ᴍᴜᴊʜᴇ ʀᴏʙ ᴋᴀʀᴇɢᴀ? ꜱᴀᴘɴᴇ ᴍᴇ ʙʜɪ ɴᴀʜɪ 💀",
-    "ɪᴛɴɪ ʜɪᴍᴍᴀᴛ ᴋɪꜱ ᴋᴀᴀᴍ ᴋɪ, ᴊᴀʙ ʙᴀʟᴀɴᴄᴇ ʜɪ ᴢᴇʀᴏ ʜᴀɪ 🥱",
-    "ʀᴏʙʙɪɴɢ ᴍᴇ ᴇxᴘᴇʀᴛ ʙᴀɴ ɢᴀʏᴀ, ᴘᴀʀ ᴀᴍᴇᴇʀ ɴᴀʜɪ 🤡",
-    "ᴍᴇʀᴀ ᴡᴀʟʟᴇᴛ ᴛᴇʀᴇ ʜᴀᴀᴛʜ ɴᴀʜɪ ᴀᴀᴛᴀ 💅",
-    "ᴛᴜ ʀᴏʙ ᴋᴀʀ, ᴍᴀɪ ᴛᴇʀᴀ ꜰᴜᴛᴜʀᴇ ʀᴏʙ ᴋᴀʀ ʟᴜɴɢᴀ 😏",
-    "ʙᴇᴛᴀ, ᴘᴇʜʟᴇ ᴋʜᴜᴅ ᴋᴏ ʀᴇᴠɪᴠᴇ ᴋᴀʀ ʟᴇ 💀",
-    "ɪꜱᴋɪ ᴀᴜᴋᴀᴀᴛ ɴᴀʜɪ ʜᴀɪ ᴍᴇʀᴇ ᴘᴀɪꜱᴇ ᴋɪ 😎",
-    "ᴛᴇʀᴇ ᴊᴀɪꜱᴇ 100 ᴀᴀʏᴇ, 100 ɢᴀʏᴇ 🚶",
-    "ʀᴏʙʙɪɴɢ ꜱᴋɪʟʟ ᴀᴄʜʜɪ ʜᴀɪ, ᴘᴀʀ ʟᴜᴄᴋ ᴋʜᴀʀᴀʙ ʜᴀɪ 🎭",
+    "ᴄʜᴇᴄᴋ ʏᴏᴜʀ ᴏᴡɴ ʙᴀʟᴀɴᴄᴇ ꜰɪʀꜱᴛ 😭",
+    "ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ʀᴏʙ ᴍᴇ? ɴᴏᴛ ᴇᴠᴇɴ ɪɴ ʏᴏᴜʀ ᴅʀᴇᴀᴍꜱ 💀",
+    "ᴀʟʟ ᴛʜᴀᴛ ᴄᴏɴꜰɪᴅᴇɴᴄᴇ ᴡɪᴛʜ ᴢᴇʀᴏ ʙᴀʟᴀɴᴄᴇ 🥱",
+    "ᴇxᴘᴇʀᴛ ᴀᴛ ʀᴏʙʙɪɴɢ, ꜱᴛɪʟʟ ɴᴏᴛ ʀɪᴄʜ 🤡",
+    "ᴍʏ ᴡᴀʟʟᴇᴛ ɪꜱ ᴏᴜᴛ ᴏꜰ ʏᴏᴜʀ ʀᴇᴀᴄʜ 💅",
+    "ɢᴏ ᴀʜᴇᴀᴅ, ɪ ᴡɪʟʟ ʀᴏʙ ʏᴏᴜʀ ꜰᴜᴛᴜʀᴇ 😏",
+    "ʀᴇᴠɪᴠᴇ ʏᴏᴜʀꜱᴇʟꜰ ꜰɪʀꜱᴛ, ᴋɪᴅ 💀",
+    "ʏᴏᴜ ᴄᴀɴɴᴏᴛ ᴀꜰꜰᴏʀᴅ ᴍʏ ᴍᴏɴᴇʏ 😎",
+    "ᴀ ʜᴜɴᴅʀᴇᴅ ʟɪᴋᴇ ʏᴏᴜ ᴄᴀᴍᴇ ᴀɴᴅ ᴡᴇɴᴛ 🚶",
+    "ɴɪᴄᴇ ꜱᴋɪʟʟꜱ, ᴛᴇʀʀɪʙʟᴇ ʟᴜᴄᴋ 🎭",
     "ɴɪᴄᴇ ᴛʀʏ, ʙᴜᴛ ɪ ᴅᴏɴ'ᴛ ɢᴇᴛ ʀᴏʙʙᴇᴅ 😏",
     "ʙʀᴏ ʀᴇᴀʟʟʏ ᴛʜᴏᴜɢʜᴛ ʜᴇ ᴄᴏᴜʟᴅ ʀᴏʙ ᴍᴇ 💀",
     "ᴛʜᴀᴛ ᴡᴀꜱ ᴄᴜᴛᴇ. ᴛʀʏ ᴀɢᴀɪɴ ɴᴇᴠᴇʀ 💅",
@@ -75,32 +78,32 @@ ELARA_ROASTS = [
     "ᴛᴏᴜᴄʜ ꜱᴏᴍᴇ ɢʀᴀꜱꜱ, ɴᴏᴛ ᴍʏ ᴡᴀʟʟᴇᴛ 🌱🚫",
     "ꜱᴋɪʟʟ: 0 | ᴄᴏɴꜰɪᴅᴇɴᴄᴇ: 100 | ʀᴇꜱᴜʟᴛ: ꜰᴀɪʟᴇᴅ 💀",
     "ʏᴏᴜ ᴠꜱ ᴍᴇ = ʏᴏᴜ ʟᴏꜱᴇ, ᴀʟᴡᴀʏꜱ 💪",
-    "ʙʜᴀɪ ᴛᴜ ʀᴏʙʙɪɴɢ ᴄʜʜᴏᴅ, ᴄᴏᴅɪɴɢ ꜱᴇᴇᴋʜ ʟᴇ 🤡",
+    "ǫᴜɪᴛ ʀᴏʙʙɪɴɢ ᴀɴᴅ ʟᴇᴀʀɴ ᴛᴏ ᴄᴏᴅᴇ 🤡",
     "ʀᴏʙʙɪɴɢ ᴀ ʙᴏᴛ? ᴛʜᴀᴛ'ꜱ ᴀ ɴᴇᴡ ʟᴇᴠᴇʟ ᴏꜰ ᴅᴇꜱᴘᴇʀᴀᴛᴇ 🥴",
     "ᴄᴏɴɢʀᴀᴛꜱ! ʏᴏᴜ ᴊᴜꜱᴛ ᴜɴʟᴏᴄᴋᴇᴅ: 'ᴄʟᴏᴡɴ ᴏꜰ ᴛʜᴇ ᴅᴀʏ' 🤡",
     "ᴛʀʏ ᴀɢᴀɪɴ... ᴏʀ ᴅᴏɴ'ᴛ. ᴘʟᴇᴀꜱᴇ ᴅᴏɴ'ᴛ. 💅",
     "ɪ ᴅᴏɴ'ᴛ ʜᴀᴠᴇ ᴇᴅᴏʟʟᴇʀꜱ. ɪ ʜᴀᴠᴇ ꜱᴛᴀɴᴅᴀʀᴅꜱ 😎",
     "ʀᴏʙʙɪɴɢ ᴀ ʙᴏᴛ ɪꜱ ʟɪᴋᴇ ꜰɪɢʜᴛɪɴɢ ᴀ ᴍɪʀʀᴏʀ. ʏᴏᴜ ʟᴏꜱᴇ ᴇɪᴛʜᴇʀ ᴡᴀʏ 🪞",
-    "ʙʜᴀɪ ɪᴛɴᴀ ᴛɪᴍᴇ ᴛʜᴀ ᴛᴏʜ ᴘᴀᴅʜᴀɪ ᴋᴀʀ ʟᴇᴛᴀ 📚",
+    "ʏᴏᴜ ᴄᴏᴜʟᴅ ʜᴀᴠᴇ ꜱᴛᴜᴅɪᴇᴅ ɪɴ ᴛʜᴀᴛ ᴛɪᴍᴇ 📚",
     "ɴᴇxᴛ ᴛɪᴍᴇ ʙʀɪɴɢ ᴀ ʟᴀᴅᴅᴇʀ, ʏᴏᴜ'ʀᴇ ᴛᴏᴏ ꜱʜᴏʀᴛ ᴛᴏ ʀᴇᴀᴄʜ ᴍʏ ᴡᴀʟʟᴇᴛ 🪜😏",
 ]
 
 
 # ─── Kill Roast Messages ──────────────────────────────────────────────────────
 ELARA_KILL_ROASTS = [
-    "ᴛᴜ ᴍᴜᴊʜᴇ ᴋɪʟʟ ᴋᴀʀᴇɢᴀ? ᴍᴀɪ ᴛᴏ ᴛᴇʀᴇ ꜱᴀᴘɴᴏ ᴍᴇ ʙʜɪ ᴢɪɴᴅᴀ ʜᴏᴏɴ 💀",
-    "ᴋɪʟʟ ᴋᴀʀɴᴇ ꜱᴇ ᴘᴇʜʟᴇ ᴛᴜ ᴋʜᴜᴅ ᴋᴏ ᴋɪʟʟ ᴋᴀʀ ʟᴇ 🤡",
+    "ʏᴏᴜ ᴡᴀɴᴛ ᴛᴏ ᴋɪʟʟ ᴍᴇ? ɪ ꜱᴛᴀʏ ᴀʟɪᴠᴇ ᴇᴠᴇɴ ɪɴ ʏᴏᴜʀ ᴅʀᴇᴀᴍꜱ 💀",
+    "ʙᴇꜰᴏʀᴇ ᴋɪʟʟɪɴɢ ᴏᴛʜᴇʀꜱ, ᴄʜᴇᴄᴋ ʏᴏᴜʀꜱᴇʟꜰ 🤡",
     "ɪ ᴀᴍ ɪᴍᴍᴏʀᴛᴀʟ, ʙʀᴏ. ɴɪᴄᴇ ᴛʀʏ ᴛʜᴏᴜɢʜ 😏",
-    "ᴛᴇʀᴀ ᴋɪʟʟ ꜱᴋɪʟʟ ʟᴇᴠᴇʟ: ɴᴇɢᴀᴛɪᴠᴇ 📉",
-    "ᴍᴜᴊʜᴇ ᴋɪʟʟ ᴋᴀʀɴᴇ ᴋɪ ꜰᴜʀꜱᴀᴛ ɴᴀʜɪ ʜᴀɪ ᴛᴇʀɪ 🥱",
+    "ʏᴏᴜʀ ᴋɪʟʟ ꜱᴋɪʟʟ ʟᴇᴠᴇʟ: ɴᴇɢᴀᴛɪᴠᴇ 📉",
+    "ʏᴏᴜ ᴅᴏ ɴᴏᴛ ʜᴀᴠᴇ ᴡʜᴀᴛ ɪᴛ ᴛᴀᴋᴇꜱ ᴛᴏ ᴋɪʟʟ ᴍᴇ 🥱",
     "ᴡᴏᴡ, ʏᴏᴜ ᴛʀɪᴇᴅ ᴛᴏ ᴋɪʟʟ ᴀ ʙᴏᴛ. ʙʀᴀɪɴ ᴇɴɢᴀɢᴇᴅ? 🧠❌",
-    "ᴛᴇʀᴇ ʜᴀᴀᴛʜ ɴᴀʜɪ ʟᴀɢᴇɢᴀ ᴍᴇʀᴇ ʜᴀᴛʜ 🚫",
+    "ʏᴏᴜ ᴡɪʟʟ ɴᴇᴠᴇʀ ʟᴀʏ ᴀ ʜᴀɴᴅ ᴏɴ ᴍᴇ 🚫",
     "ʟ + ʀᴀᴛɪᴏ + ɴᴏ ᴋɪʟʟ ꜰᴏʀ ʏᴏᴜ 💀",
     "ꜱᴋɪʟʟ ɪꜱꜱᴜᴇ, ᴄᴀɴ'ᴛ ᴋɪʟʟ ᴛʜᴇ ᴜɴᴋɪʟʟᴀʙʟᴇ 💪",
-    "ᴛᴜ ᴛᴏ ꜱᴀᴘɴᴇ ᴍᴇ ʙʜɪ ᴋɪʟʟ ɴᴀʜɪ ᴋᴀʀ ꜱᴀᴋᴛᴀ ᴍᴜᴊʜᴇ 😴",
-    "ᴍᴇʀᴀ ʜᴇᴀʟᴛʜ ᴘᴏɪɴᴛ: ∞ | ᴛᴇʀᴀ ᴅᴀᴍᴀɢᴇ: 0 📊",
+    "ʏᴏᴜ ᴄᴀɴɴᴏᴛ ᴋɪʟʟ ᴍᴇ ᴇᴠᴇɴ ɪɴ ʏᴏᴜʀ ᴅʀᴇᴀᴍꜱ 😴",
+    "ᴍʏ ʜᴇᴀʟᴛʜ: ∞ | ʏᴏᴜʀ ᴅᴀᴍᴀɢᴇ: 0 📊",
     "ᴀᴛᴛᴇᴍᴘᴛ ꜰᴀɪʟᴇᴅ. ᴛʀʏ ɢᴇᴛᴛɪɴɢ ᴀ ʟɪꜰᴇ 🎮",
-    "ʙʜᴀɪ ᴋɪʟʟ ᴋʀɴᴇ ꜱᴇ ᴘᴇʜʟᴇ ʀᴇᴠɪᴠᴇ ᴋᴀʀ ʟᴇᴛᴀ ᴋʜᴜᴅ ᴋᴏ 💀",
+    "ʀᴇᴠɪᴠᴇ ʏᴏᴜʀꜱᴇʟꜰ ʙᴇꜰᴏʀᴇ ᴛʀʏɪɴɢ ᴛᴏ ᴋɪʟʟ 💀",
     "ɪ ᴀᴍ ᴛʜᴇ ʙᴏᴛ, ʏᴏᴜ ᴀʀᴇ ᴛʜᴇ ᴊᴏᴋᴇ 🤡",
     "ᴄᴏɴɢʀᴀᴛꜱ! ʏᴏᴜ ᴊᴜꜱᴛ ᴛʀɪᴇᴅ ᴋɪʟʟɪɴɢ ᴛʜᴇ ᴜɴᴋɪʟʟᴀʙʟᴇ 😂",
 ]
@@ -133,9 +136,8 @@ def economy_timezone():
         return ZoneInfo("UTC")
 
 
-def tax_for(amount: int) -> int:
-    amount = int(amount)
-    return max(0, int(amount * TAX_RATE))
+def tax_for(amount: int, rate: float = TAX_RATE) -> int:
+    return max(0, int(int(amount) * rate))
 
 
 def net_after_tax(amount: int) -> int:
@@ -150,6 +152,8 @@ def wallet_limit(coins: int) -> int:
 async def deposit_wallet(user_id: int, amount: int):
     if amount <= 0:
         return {"ok": False, "reason": "invalid_amount"}
+    if not await is_premium(user_id):
+        return {"ok": False, "reason": "premium_only"}
     col = users_collection()
     if col is None:
         return {"ok": False, "reason": "database"}
@@ -211,7 +215,7 @@ async def transfer(sender_id: int, recipient_id: int, amount: int):
     col = users_collection()
     if client is None or col is None:
         return {"ok": False, "reason": "database"}
-    tax = tax_for(amount)
+    tax = tax_for(amount, await tax_rate(sender_id))
     net = amount - tax
     try:
         async with await client.start_session() as session:
@@ -254,7 +258,7 @@ async def claim_daily(user_id: int):
         return {"ok": False, "reason": "database"}
     tz = economy_timezone()
     today = datetime.now(tz).date().isoformat()
-    reward = random.randint(DAILY_REWARD_MIN, DAILY_REWARD_MAX)
+    reward = PREMIUM_DAILY if await is_premium(user_id) else random.randint(DAILY_REWARD_MIN, DAILY_REWARD_MAX)
     result = await col.update_one(
         {"_id": int(user_id),
          "$or": [
@@ -271,7 +275,21 @@ async def claim_daily(user_id: int):
     return {"ok": True, "reward": reward, "balance": int(user.get("coins", 0))}
 
 
+async def _with_quota(uid, kind, action):
+    allowed, limit = await use_quota(uid, kind)
+    if not allowed:
+        return {"ok": False, "reason": "daily_limit", "limit": limit}
+    result = await action()
+    if not result.get("ok"):
+        await release_quota(uid, kind)
+    return result
+
+
 async def kill_user(killer_id: int, target_id: int):
+    return await _with_quota(killer_id, "kill", lambda: _kill_user(killer_id, target_id))
+
+
+async def _kill_user(killer_id: int, target_id: int):
     if killer_id == target_id:
         return {"ok": False, "reason": "self"}
     if killer_id <= 0 or target_id <= 0:
@@ -290,7 +308,8 @@ async def kill_user(killer_id: int, target_id: int):
     if _is_protected(target):
         return {"ok": False, "reason": "protected"}
 
-    reward = random.randint(KILL_REWARD_MIN, KILL_REWARD_MAX)
+    premium = await is_premium(killer_id)
+    reward = random.randint(PREMIUM_KILL_MIN, PREMIUM_KILL_MAX) if premium else random.randint(KILL_REWARD_MIN, KILL_REWARD_MAX)
     xp_reward = random.randint(KILL_XP_MIN, KILL_XP_MAX)
     client = mongo_client()
     col = users_collection()
@@ -327,6 +346,11 @@ async def kill_user(killer_id: int, target_id: int):
 
 
 async def rob_user(robber_id: int, target_id: int, requested_amount: int):
+    return await _with_quota(robber_id, "rob",
+                             lambda: _rob_user(robber_id, target_id, requested_amount))
+
+
+async def _rob_user(robber_id: int, target_id: int, requested_amount: int):
     """Rob specified amount from target.
     - No cooldown
     - Amount is mandatory
@@ -375,7 +399,7 @@ async def rob_user(robber_id: int, target_id: int, requested_amount: int):
 
     # ✅ Full amount rob
     amount = requested_amount
-    tax = tax_for(amount)
+    tax = tax_for(amount, await tax_rate(robber_id))
     net = amount - tax
 
     client = mongo_client()
@@ -418,7 +442,10 @@ async def rob_user(robber_id: int, target_id: int, requested_amount: int):
         return {"ok": False, "reason": "transaction_unavailable", "error": str(exc)}
 
 
-async def protect_user(user_id: int):
+async def protect_user(user_id: int, days: int = 1):
+    if days == 2 and not await is_premium(user_id):
+        return {"ok": False, "reason": "premium_only"}
+    cost = PROTECTION_COST * days
     col = users_collection()
     if col is None:
         return {"ok": False, "reason": "database"}
@@ -426,45 +453,35 @@ async def protect_user(user_id: int):
     if user and _is_protected(user):
         return {"ok": False, "reason": "already_protected"}
 
-    until = now_utc() + PROTECTION_DURATION
+    until = now_utc() + PROTECTION_DURATION * days
     result = await col.update_one(
-        {"_id": int(user_id), "coins": {"$gte": PROTECTION_COST}},
-        {"$inc": {"coins": -PROTECTION_COST},
+        {"_id": int(user_id), "coins": {"$gte": cost}},
+        {"$inc": {"coins": -cost},
          "$set": {"protection_until": until, "updated_at": now_utc()}},
     )
     if result.modified_count != 1:
         return {"ok": False, "reason": "insufficient"}
     await col.update_one(
         {"_id": ELARA_BOT_ID},
-        {"$inc": {"coins": PROTECTION_COST}, "$set": {"updated_at": now_utc()}},
+        {"$inc": {"coins": cost}, "$set": {"updated_at": now_utc()}},
         upsert=True,
     )
-    await log_transaction(user_id, "protection", -PROTECTION_COST,
+    await log_transaction(user_id, "protection", -cost,
                           meta={"until": until.isoformat()})
-    return {"ok": True, "until": until}
+    return {"ok": True, "until": until, "cost": cost}
 
 
 async def check_user(requester_id: int, target_id: int):
     if requester_id == target_id:
         return {"ok": False, "reason": "self"}
+    if not await is_premium(requester_id):
+        return {"ok": False, "reason": "premium_only"}
     target = await get_user(target_id)
     if not target:
         return {"ok": False, "reason": "user"}
     col = users_collection()
     if col is None:
         return {"ok": False, "reason": "database"}
-    charged = await col.update_one(
-        {"_id": int(requester_id), "coins": {"$gte": CHECK_COST}},
-        {"$inc": {"coins": -CHECK_COST}, "$set": {"updated_at": now_utc()}},
-    )
-    if charged.modified_count != 1:
-        return {"ok": False, "reason": "insufficient"}
-    await col.update_one(
-        {"_id": ELARA_BOT_ID},
-        {"$inc": {"coins": CHECK_COST}, "$set": {"updated_at": now_utc()}},
-        upsert=True,
-    )
-
     until = target.get("protection_until")
     active = _is_protected(target)
 
@@ -478,8 +495,6 @@ async def check_user(requester_id: int, target_id: int):
         except Exception:
             remaining_seconds = 0
 
-    await log_transaction(requester_id, "check", -CHECK_COST,
-                          meta={"target": target_id})
     return {
         "ok": True,
         "target": target,
@@ -492,7 +507,7 @@ async def check_user(requester_id: int, target_id: int):
 # ─── Auto-Revive + Minimum Balance ────────────────────────────────────────────
 
 async def check_and_apply_auto_revive(user_id: int) -> dict:
-    """Check user ke liye auto-revive + minimum balance apply karo.
+    """Apply auto-revive and minimum balance for one user.
     Returns: {"revived": bool, "topped_up": int}
     """
     user = await get_user(user_id)
@@ -564,7 +579,7 @@ async def check_and_apply_auto_revive(user_id: int) -> dict:
 
 
 async def run_auto_revive_sweep() -> dict:
-    """Background sweep — sab users check karo, jinko 6h ho gaye unko apply karo.
+    """Background sweep: apply auto-revive and top-ups to every user who is due.
     Returns: {"revived": N, "topped_up": M, "scanned": K}
     """
     col = users_collection()
@@ -572,6 +587,7 @@ async def run_auto_revive_sweep() -> dict:
         return {"revived": 0, "topped_up": 0, "scanned": 0}
 
     now = now_utc()
+    await expire_premium()
 
     # Start a 6-hour recovery timer for every account currently below 300.
     # The original sweep only selected users who already had low_balance_since,
