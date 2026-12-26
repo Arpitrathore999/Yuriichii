@@ -950,6 +950,9 @@ async def _lb_rows(tab: str) -> list:
 
 
 def _lb_line(tab: str, rank: str, row: dict) -> str:
+    if tab == "ludo":
+        nm = str(row.get("name", "?")).replace("<", "&lt;")
+        return f"{rank} {nm} — {row.get('won', 0)} wins · {row.get('points', 0)} pts"
     name = _esc(row.get("name") or str(row.get("_id")))
     won = int(row.get("won", 0))
     streak = int(row.get("streak", 0))
