@@ -10,6 +10,7 @@ import os
 import random
 from datetime import datetime, timezone
 
+from core.premium import tax_rate
 from pyrogram import filters
 from pyrogram.enums import ButtonStyle, ChatType, ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -667,7 +668,7 @@ async def _turn_timeout(game: CardGame, user_id: int, round_no: int):
             header = (
                 f"⏰ <b>Timeout — Auto-Flip!</b> ({player['mention']})\n"
                 f"⚠️ <b>Warning {miss_count}/{max_auto}</b> — "
-                f"{MAX_MISSES}ʀᴅ ᴍɪꜱꜱ ᴘᴀʀ ᴋɪᴄᴋ ʜᴏ ᴊᴀᴏɢᴇ."
+                f"{MAX_MISSES}ʀᴅ ᴍɪꜱꜱ ᴀɴᴅ ʏᴏᴜ ᴀʀᴇ ᴋɪᴄᴋᴇᴅ."
             )
             if game.all_played_this_round():
                 plays_text = _build_plays_text(game)
@@ -749,7 +750,7 @@ async def _finish_game(game: CardGame):
     game.winner_kicked = game.is_kicked(winner["user_id"])
 
     total_pot = game.entry_fee * len(all_participants)
-    fee_pct = KICKED_FEE_PERCENT if game.winner_kicked else GAME_FEE_PERCENT
+    fee_pct = KICKED_FEE_PERCENT if game.winner_kicked else await tax_rate(winner["user_id"])
     fee = int(total_pot * fee_pct)
     prize = total_pot - fee
 

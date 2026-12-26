@@ -14,6 +14,7 @@ import os
 import random
 from datetime import datetime, timezone
 
+from core.premium import tax_rate
 from pyrogram import StopPropagation, filters
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import (
@@ -260,8 +261,8 @@ async def _fetch_user_photo(uid: int) -> str | None:
 def _render_help() -> str:
     return (
         "🎨 <b>PIXEL BATTLE — The Territory War</b>\n\n"
-        "Ek khali grid hai. Har player apne rang se cells bharta hai.\n"
-        "Sabse zyada cells ka malik = WINNER! 🏆\n\n"
+        "An empty grid. Each player fills cells with their own color.\n"
+        "Most cells = WINNER! 🏆\n\n"
         "<b>🎮 QUICK START:</b>\n"
         "• <code>/pixel free</code> — Medium free game\n"
         "• <code>/pixel 500</code> — Medium paid game\n"
@@ -314,7 +315,7 @@ def _render_help_full() -> str:
         "💰 <b>MODES (paid)</b>\n"
         "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         f"• Entry: {ENTRY_MIN}–{ENTRY_MAX} coins\n"
-        "• Tax: 10%\n"
+        "• Tax: 10% (Premium 5%)\n"
         "• Winner takes the net pool\n\n"
 
         "━━━━━━━━━━━━━━━━━━━━━━━━\n"
@@ -1066,9 +1067,10 @@ async def _finish_game(game: PixelGame):
 
 
 async def _payout_paid_game(game: PixelGame) -> int:
-    pool = game.net_prize
-    if pool <= 0 or not game.winner_id:
+    if game.net_prize <= 0 or not game.winner_id:
         return 0
+    game.tax_amount = int(game.gross_pool * await tax_rate(game.winner_id))
+    game.net_prize = pool = game.gross_pool - game.tax_amount
 
     await _ensure_user_record(game.winner_id)
     await _payout_winner(game.winner_id, pool)

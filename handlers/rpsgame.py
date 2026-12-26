@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime, timezone
 
+from core.premium import tax_rate
 from pyrogram import filters
 from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
 from pyrogram.types import (
@@ -238,7 +239,7 @@ def _render_help() -> str:
         f"💰 ᴇɴᴛʀʏ: <code>{ENTRY_MIN}</code> — <code>{ENTRY_MAX}</code> ᴄᴏɪɴꜱ\n"
         f"👥 ᴘʟᴀʏᴇʀꜱ: <code>{DEFAULT_MIN_PLAYERS}–{DEFAULT_MAX_PLAYERS}</code>\n"
         f"⏳ ʟᴏʙʙʏ: <code>{LOBBY_SECONDS}s</code> • ᴛᴜʀɴ: <code>{ROUND_SECONDS}s</code>\n"
-        f"⚡ ᴛᴀx: <code>{int(GAME_FEE_PERCENT*100)}%</code>\n\n"
+        f"⚡ ᴛᴀx: <code>{int(GAME_FEE_PERCENT*100)}%</code> (Premium 5%)\n\n"
         "🎮 <b>ʀᴜʟᴇꜱ:</b>\n"
         "• 🪨 Rock beats ✂️ Scissors\n"
         "• ✂️ Scissors beats 📄 Paper\n"
@@ -259,7 +260,7 @@ def _render_lobby(game: RPSGame, secs_left: int) -> str:
         f"<i>(min {game.min_players})</i>\n"
         f"⏳ <b>ᴊᴏɪɴ ᴛɪᴍᴇ:</b> <code>{max(0, secs_left)}s</code>\n"
         f"🏆 <b>ᴘʀɪᴢᴇ ᴘᴏᴏʟ:</b> <code>{gross}</code> "
-        f"<i>({int(GAME_FEE_PERCENT*100)}% tax)</i>\n\n"
+        f"<i>({int(GAME_FEE_PERCENT*100)}% tax, Premium 5%)</i>\n\n"
         f"👤 <b>ᴘʟᴀʏᴇʀꜱ:</b>\n{lines}\n\n"
         "👉 ᴛᴀᴘ <b>ᴊᴏɪɴ</b> ʙᴇʟᴏᴡ ᴏʀ ᴜꜱᴇ <code>/joinrps</code>!"
     )
@@ -741,6 +742,8 @@ async def _finish_game(game: RPSGame):
 
     game.winner_id = winner["user_id"]
     gross, tax, net = game.calculate_pool()
+    tax = int(gross * await tax_rate(winner["user_id"]))
+    net = gross - tax
     game.gross_pool = gross
     game.tax_amount = tax
     game.net_prize  = net
@@ -758,7 +761,7 @@ async def _finish_game(game: RPSGame):
         await _safe_send(
             game.chat_id,
             f"⚠️ <b>ᴘᴀʏᴏᴜᴛ ɪꜱꜱᴜᴇ!</b>\n"
-            f"ᴀᴅᴍɪɴ ᴋᴏ ᴄᴏɴᴛᴀᴄᴛ ᴋᴀʀᴏ.\n"
+            f"ᴄᴏɴᴛᴀᴄᴛ ᴀɴ ᴀᴅᴍɪɴ.\n"
             f"ᴡɪɴɴᴇʀ ID: <code>{winner['user_id']}</code>\n"
             f"ᴀᴍᴏᴜɴᴛ: <code>{net}</code>",
             parse_mode=ParseMode.HTML,

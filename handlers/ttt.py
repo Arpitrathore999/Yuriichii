@@ -12,6 +12,7 @@ import os
 from datetime import datetime, timezone
 from typing import Optional
 
+from core.premium import tax_rate
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import (
@@ -625,7 +626,8 @@ async def _finish_game(game: TTTGame, winner_id: Optional[int], draw: bool = Fal
     game.status = "FINISHED"
     game.winner_id = int(winner_id)
 
-    fee = int(total_pot * GAME_FEE_PERCENT)
+    rate = await tax_rate(winner_id)
+    fee = int(total_pot * rate)
     prize = total_pot - fee
 
     await _credit(winner_id, prize, game.currency)
@@ -664,7 +666,7 @@ async def _finish_game(game: TTTGame, winner_id: Optional[int], draw: bool = Fal
         f"👤 <b>{_esc(winner_name).upper()}'s ʀᴏʏᴀʟ ᴠɪᴄᴛᴏʀʏ</b>\n\n"
         "🎉 <b>ᴛɪᴄ ᴛᴀᴄ ᴛᴏᴇ ᴄᴏᴍᴘʟᴇᴛᴇᴅ!</b> 🎉\n"
         f"🏆 <b>ᴡɪɴɴᴇʀ:</b> {winner_display}\n"
-        f"💰 <b>{cur} ɢᴀɪɴᴇᴅ:</b> <code>{prize}</code> (10% ꜰᴇᴇ)\n"
+        f"💰 <b>{cur} ɢᴀɪɴᴇᴅ:</b> <code>{prize}</code> ({round(rate*100)}% ꜰᴇᴇ)\n"
         f"⚡ <b>xᴘ ɢᴀɪɴᴇᴅ:</b> <code>+{WINNER_XP}</code>\n"
         f"🔥 <b>sᴛʀᴇᴀᴋ:</b> <code>{int(stats.get('ttt_streak', 0))}</code>\n"
         f"🏅 <b>ᴛᴏᴛᴀʟ ᴡɪɴs:</b> <code>{int(stats.get('ttt_wins', 0))}</code>\n\n"

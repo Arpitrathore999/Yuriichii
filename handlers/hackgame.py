@@ -9,6 +9,7 @@ import asyncio
 import os
 from datetime import datetime, timezone
 
+from core.premium import tax_rate
 from pyrogram import filters
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import Message
@@ -400,7 +401,7 @@ async def _turn_timeout(game: HackGame, user_id: int, seconds: int = TURN_SECOND
                 game.chat_id,
                 f"⚠️ <b>ᴡᴀʀɴɪɴɢ!</b>\n\n"
                 f"{player['mention']} ᴛɪᴍᴇᴅ ᴏᴜᴛ — <b>1sᴛ ᴍɪss</b>.\n"
-                f"<i>ᴇᴋ ᴀᴜʀ ᴍɪss = sᴇᴇᴅʜᴀ ᴋɪᴄᴋ 👢</i>",
+                f"<i>ᴏɴᴇ ᴍᴏʀᴇ ᴍɪꜱꜱ = ꜱᴛʀᴀɪɢʜᴛ ᴋɪᴄᴋ 👢</i>",
                 parse_mode=ParseMode.HTML,
             )
             await _track(game, m)
@@ -589,7 +590,8 @@ async def _winner(game: HackGame, winner_user):
         game.turn_task.cancel()
 
     pool = game.prize_pool()
-    fee = int(pool * GAME_FEE_PERCENT)
+    rate = await tax_rate(winner_user.id)
+    fee = int(pool * rate)
     prize = pool - fee
 
     if not game.payout_done:
@@ -638,7 +640,7 @@ async def _winner(game: HackGame, winner_user):
         f"👤 <b>ᴡɪɴɴᴇʀ:</b> {_mention(winner_user)}\n"
         f"🔑 <b>ᴄᴏᴅᴇ ᴡᴀs:</b> <code>{game.secret_code}</code>\n\n"
         f"💰 <b>ᴘᴏᴛ:</b> <code>{pool}</code>\n"
-        f"💸 <b>ᴘʀɪᴢᴇ:</b> <code>{prize}</code> <i>(10% ꜰᴇᴇ)</i>\n"
+        f"💸 <b>ᴘʀɪᴢᴇ:</b> <code>{prize}</code> <i>({round(rate*100)}% ꜰᴇᴇ)</i>\n"
         f"🔥 <b>sᴛʀᴇᴀᴋ:</b> <code>{streak_str}</code>\n"
         f"⚡ <b>xᴘ ɢᴀɪɴᴇᴅ:</b> <code>+{WINNER_XP}</code>\n\n"
         f"👥 <b>ᴘʟᴀʏᴇʀs:</b>\n{players_line}\n\n"
@@ -778,7 +780,7 @@ async def _game_over_elara_wins(game: HackGame, reason: str = ""):
 
 
 async def _cancel_game(game: HackGame, reason: str):
-    """Host ne /end kiya → full refunds to active + kicked players."""
+    """Host used /end: full refunds to active + kicked players."""
     if game.state == "finished":
         return
     game.state = "finished"

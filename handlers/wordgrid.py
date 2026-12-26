@@ -7,6 +7,7 @@ import io
 import random
 from datetime import datetime, timezone, timedelta
 
+from core.premium import tax_rate
 from pyrogram import filters, enums
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message, InputMediaPhoto
@@ -130,7 +131,7 @@ def _round_complete_text(game, ordered, winners=None, share=None, extra_lines=No
     for uid in winners:
         row = f"⭐ {_mention(uid, game.names.get(uid, str(uid)))} — <b>{pts_of[uid]} pts</b>"
         if share is not None:
-            row += f" · <b>{share:,}</b> Edollers"
+            row += f" · <b>{(share[uid] if isinstance(share, dict) else share):,}</b> Edollers"
         lines.append(row)
     rest = [(u, p) for u, p in ordered if u not in winners][:2]
     if rest:
@@ -351,7 +352,7 @@ async def _make_wager_winner_card(uid, name, points, prize, pool, tax, hard):
     draw.line((375, 355, 900, 355), fill=(85, 100, 125), width=2)
     draw.text((375, 385), f"PRIZE: {prize:,} EDOLLERS", font=body_font, fill=(130,230,170))
     draw.text((375, 440), f"TOTAL POOL: {pool:,}", font=small_font, fill=(230,230,240))
-    draw.text((375, 485), f"ELARA TAX (10%): {tax:,}", font=small_font, fill=(190,190,205))
+    draw.text((375, 485), f"ELARA TAX: {tax:,}", font=small_font, fill=(190,190,205))
     draw.text((70, 545), "ELARA • WORDGRID WAGER", font=small_font, fill=(140,155,180))
     out = io.BytesIO()
     card.save(out, format="PNG")
@@ -368,21 +369,24 @@ async def _pay_winner(game, ordered):
     prize = total_pool - tax
     top_points = ordered[0][1]
     winners = [uid for uid, pts in ordered if pts == top_points]
-    share = prize // len(winners)
+    base = total_pool // len(winners)
+    shares = {uid: base - int(base * await tax_rate(uid)) for uid in winners}
+    share = min(shares.values())
+    tax = total_pool - sum(shares.values())
     col = users_collection()
     if col is None:
         game.payout_done = False
         await save_game(game)
         return
     for uid in winners:
-        await col.update_one({"_id": int(uid)}, {"$inc": {"coins": share}}, upsert=True)
+        await col.update_one({"_id": int(uid)}, {"$inc": {"coins": shares[uid]}}, upsert=True)
     if tax:
         await col.update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": tax}}, upsert=True)
     caption = _round_complete_text(
-        game, ordered, winners=winners, share=share,
+        game, ordered, winners=winners, share=shares,
         extra_lines=[f"💰 Total Pool: <b>{total_pool:,}</b>",
-                     f"🎁 Prize Paid: <b>{share*len(winners):,}</b>",
-                     f"🪙 Elara Tax (10%): <b>{tax:,}</b>",
+                     f"🎁 Prize Paid: <b>{sum(shares.values()):,}</b>",
+                     f"🪙 Elara Tax: <b>{tax:,}</b>",
                      f"🎮 Mode: <b>{'Hard' if game.hard else 'Normal'}</b>"])
     await app.send_message(game.chat_id, caption, parse_mode=ParseMode.HTML)
 
@@ -404,7 +408,7 @@ async def _record_stats(game):
 async def free_game(_, message: Message):
     await _ensure_loaded()
     if get_game(message.chat.id):
-        return await message.reply("⚠️ Is group mein already WordGrid active hai.")
+        return await message.reply("⚠️ WordGrid is already active in this group.")
     hard = message.command[0] == "new_hard"
     game = create_game(message.chat.id, mode="free", hard=hard,
                        starter_id=message.from_user.id, starter_name=_name(message.from_user))
@@ -413,7 +417,7 @@ async def free_game(_, message: Message):
     except Exception as exc:
         remove_game(message.chat.id)
         print(f"[WORDGRID] board build failed: {exc}", flush=True)
-        return await message.reply("❌ Board nahi ban paya, dobara try karo.")
+        return await message.reply("❌ Could not create the board, please try again.")
     await remember_words(game.words)
     game.participants.add(message.from_user.id)
     sent = await app.send_photo(message.chat.id, io.BytesIO(_render_grid_image(game.grid, [], hard)),
@@ -429,7 +433,7 @@ async def _create_wager(message, hard, amount):
     if amount <= 0:
         return await message.reply("Usage: /grid 100")
     if get_game(message.chat.id):
-        return await message.reply("⚠️ Is group mein already WordGrid active hai.")
+        return await message.reply("⚠️ WordGrid is already active in this group.")
     game = create_game(message.chat.id, mode="wager", hard=hard, wager=amount,
                        starter_id=message.from_user.id, starter_name=_name(message.from_user))
     game.created_at = datetime.now(timezone.utc)
@@ -706,7 +710,7 @@ async def gridhelp(_, message: Message):
         "• Find all hidden words (14 normal / 15 hard) by sending the exact word in the group.\n"
         "• First / middle / last word scoring: Normal 3 / 2 / 4; Hard 4 / 3 / 6.\n"
         "• Wager lobby stays open for 2 minutes. Entry is charged only after DM confirmation.\n"
-        "• Wager winner receives 90% of the pool; Elara receives 10% tax.\n"
+        "• Wager winner receives 90% of the pool; Elara receives 10% tax (Premium: 5%).\n"
         "• Equal top scores split the prize equally.\n"
         "• 5 minutes idle: automatic hint. 10 minutes idle: round ends.",
         parse_mode=ParseMode.HTML)

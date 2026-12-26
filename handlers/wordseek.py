@@ -214,7 +214,7 @@ async def _start_game(_, message: Message, length: int):
         await _safe_reply(
             message,
             f"❌ <b>ᴅɪᴄᴛɪᴏɴᴀʀʏ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ ꜰᴏʀ {length}-ʟᴇᴛᴛᴇʀ ᴡᴏʀᴅꜱ.</b>\n"
-            "<i>ᴀᴅᴍɪɴ ꜱᴇ ᴄᴏɴᴛᴀᴄᴛ ᴋᴀʀᴏ.</i>",
+            "<i>ᴄᴏɴᴛᴀᴄᴛ ᴀɴ ᴀᴅᴍɪɴ.</i>",
             parse_mode=ParseMode.HTML,
         )
         return

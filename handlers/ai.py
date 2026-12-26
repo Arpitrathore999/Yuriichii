@@ -77,7 +77,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     # Quote
     "q", "qhelp", "quotehelp", "addsticker",
     # ID
-    "id", "title", "titlehelp", "whisper", 
+    "premium", "pay", "epay", "paysupport", "detail", "id", "title", "titlehelp", "whisper", 
     # Add to ALL_COMMANDS list:
     # WordSeek
     "new4", "new5", "new6", "new7", "new8", "new9", "new10", "wordhelp", "wordseekhelp",

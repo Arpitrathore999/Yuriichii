@@ -10,6 +10,7 @@ from pyrogram.errors import RPCError
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton
 
 from core.bot import app
+from core.premium import is_premium
 from database.mongo import db
 from core.database import (
     ensure_user,
@@ -39,7 +40,7 @@ PREFIXES = ["/", ".", "!"]
 OWNER_ID = int(getattr(__import__("config"), "OWNER_ID", 0) or 0)
 
 REVIVE_FEE = 500
-SET_EMOJI_FEE = 2000
+SET_EMOJI_FEE = 0
 
 
 # ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -173,7 +174,7 @@ async def economy_open(_, message):
 ECONOMY_COMMANDS = {
     "bal", "balance", "daily", "kill", "revive", "rob",
     "wallet", "give", "protect", "check", "setemoji",
-    "toprich", "topkillers",
+    "toprich", "topkillers", "detail",
 }
 
 
@@ -372,6 +373,9 @@ async def economy_kill(_, message):
             parse_mode=ParseMode.HTML,
         )
 
+    if reason == "daily_limit":
+        return await message.reply(f"⛔ Daily limit ({result['limit']}) reached. /premium")
+
     if reason == "protected":
         return await message.reply(
             "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
@@ -381,7 +385,7 @@ async def economy_kill(_, message):
 
     if not result["ok"]:
         return await message.reply({
-            "self": "❌ ᴋɪʟʟ ʏᴏᴜʀꜱᴇʟꜰ ɴᴀʜɪ ᴋᴀʀ ꜱᴀᴋᴛᴇ.",
+            "self": "❌ ʏᴏᴜ ᴄᴀɴɴᴏᴛ ᴋɪʟʟ ʏᴏᴜʀꜱᴇʟꜰ.",
             "dead": "☠️ ᴛʜᴀᴛ ᴜꜱᴇʀ ɪꜱ ᴀʟʀᴇᴀᴅʏ ᴅᴇᴀᴅ.",
             "killer_dead": "☠️ ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ᴋɪʟʟ.",
             "killer_unavailable": "❌ ʏᴏᴜʀ ᴋɪʟʟ ꜰᴀɪʟᴇᴅ.",
@@ -434,7 +438,7 @@ async def economy_revive(_, message):
         if str(reviver.get("status", "alive")).lower() != "alive":
             return await message.reply(
                 "☠️ <b>ᴅᴇᴀᴅ ᴜꜱᴇʀꜱ ᴄᴀɴɴᴏᴛ ʀᴇᴠɪᴠᴇ ᴏᴛʜᴇʀꜱ.</b>\n"
-                "<i>ᴘᴇʜʟᴇ ᴋʜᴜᴅ ᴋᴏ ʀᴇᴠɪᴠᴇ ᴋᴀʀᴏ <code>/revive</code> ꜱᴇ.</i>",
+                "<i>ʀᴇᴠɪᴠᴇ ʏᴏᴜʀꜱᴇʟꜰ ꜰɪʀꜱᴛ ᴡɪᴛʜ <code>/revive</code>.</i>",
                 parse_mode=ParseMode.HTML,
             )
 
@@ -524,6 +528,9 @@ async def economy_rob(_, message):
             parse_mode=ParseMode.HTML,
         )
 
+    if reason == "daily_limit":
+        return await message.reply(f"⛔ Daily limit ({result['limit']}) reached. /premium")
+
     if reason == "protected":
         return await message.reply(
             "🛡️ <b>ᴠɪᴄᴛɪᴍ ɪꜱ ᴘʀᴏᴛᴇᴄᴛᴇᴅ ʀɪɢʜᴛ ɴᴏᴡ.</b>\n\n"
@@ -578,7 +585,7 @@ async def economy_rob(_, message):
         f"<blockquote>"
         f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
         f"💰 <b>ꜱᴛᴏʟᴇɴ</b> — <code>{result.get('gross', amount)}</code> $\n"
-        f"🧾 <b>ᴛᴀx (10%)</b> — <code>{result.get('tax', 0)}</code> $\n"
+        f"🧾 <b>ᴛᴀx</b> — <code>{result.get('tax', 0)}</code> $\n"
         f"📥 <b>ʀᴇᴄᴇɪᴠᴇᴅ</b> — <code>{result['amount']}</code> $"
         f"</blockquote>",
         parse_mode=ParseMode.HTML,
@@ -633,13 +640,15 @@ async def economy_wallet(_, message):
     except ValueError:
         return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/wallet +300</code> ᴏʀ <code>/wallet -300</code>", parse_mode=ParseMode.HTML)
     if amount == 0:
-        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴢᴇʀᴏ ɴᴀʜɪ.</b>")
+        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴄᴀɴɴᴏᴛ ʙᴇ ᴢᴇʀᴏ.</b>")
     result = (
         await deposit_wallet(message.from_user.id, amount)
         if amount > 0
         else await withdraw_wallet(message.from_user.id, abs(amount))
     )
     if not result["ok"]:
+        if result["reason"] == "premium_only":
+            return await message.reply("💓 Saving money in the wallet is Premium only. /premium")
         if result["reason"] == "wallet_limit":
             return await message.reply(f"❌ <b>ᴡᴀʟʟᴇᴛ ʟɪᴍɪᴛ ʀᴇᴀᴄʜᴇᴅ.</b>\n<i>ᴍᴀx — <code>{result['maximum']}</code> $</i>", parse_mode=ParseMode.HTML)
         if result["reason"] == "insufficient":
@@ -682,8 +691,8 @@ async def economy_give(_, message):
     result = await transfer(message.from_user.id, target.id, amount)
     if not result["ok"]:
         return await message.reply({
-            "self": "❌ ᴋʜᴜᴅ ᴋᴏ ɴᴀʜɪ ᴅᴇ ꜱᴀᴋᴛᴇ.",
-            "invalid_amount": "❌ ᴀᴍᴏᴜɴᴛ 0 ꜱᴇ ʙᴀᴅᴀ.",
+            "self": "❌ ʏᴏᴜ ᴄᴀɴɴᴏᴛ ɢɪᴠᴇ ᴛᴏ ʏᴏᴜʀꜱᴇʟꜰ.",
+            "invalid_amount": "❌ ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴀʙᴏᴠᴇ 0.",
             "insufficient": "❌ ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʟɪQᴜɪᴅ.",
             "transaction_unavailable": "❌ ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.",
         }.get(result.get("reason"), "❌ <b>ᴛʀᴀɴꜱꜰᴇʀ ꜰᴀɪʟᴇᴅ.</b>"), parse_mode=ParseMode.HTML)
@@ -703,21 +712,23 @@ async def economy_give(_, message):
 @app.on_message(filters.command("protect", prefixes=PREFIXES))
 async def economy_protect(_, message):
     await _ensure_from_message(message)
-    if len(message.command or []) != 2 or message.command[1].lower() != "1d":
-        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/protect 1d</code>", parse_mode=ParseMode.HTML)
-    result = await protect_user(message.from_user.id)
+    if len(message.command or []) != 2 or message.command[1].lower() not in ("1d", "2d"):
+        return await message.reply("❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/protect 1d</code> (Premium: <code>2d</code>)", parse_mode=ParseMode.HTML)
+    result = await protect_user(message.from_user.id, 2 if message.command[1].lower() == "2d" else 1)
     if not result["ok"]:
+        if result["reason"] == "premium_only":
+            return await message.reply("💓 2 day protection is Premium only. /premium")
         if result["reason"] == "already_protected":
             return await message.reply("🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀʟʀᴇᴀᴅʏ ᴀᴄᴛɪᴠᴇ.</b>")
         if result["reason"] == "insufficient":
-            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
+            return await message.reply("❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ᴇᴅᴏʟʟᴇʀꜱ.</b>")
         return await message.reply("❌ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ꜰᴀɪʟᴇᴅ.</b>")
 
     until = result["until"].astimezone(timezone.utc).strftime("%d %b %Y, %I:%M %p")
     dm_text = (
         "🛡️ <b>ᴘʀᴏᴛᴇᴄᴛɪᴏɴ ᴀᴄᴛɪᴠᴀᴛᴇᴅ</b>\n\n"
         f"<blockquote>"
-        f"💰 <b>ᴄᴏꜱᴛ</b> — <code>500</code> $\n"
+        f"💰 <b>ᴄᴏꜱᴛ</b> — <code>{result['cost']}</code> $\n"
         f"⏳ <b>ᴇxᴘɪʀᴇꜱ</b> — <code>{until}</code>\n"
         f"🔒 <b>ᴘʀᴏᴛᴇᴄᴛᴇᴅ ꜰʀᴏᴍ</b> — /rob & /kill"
         f"</blockquote>"
@@ -748,15 +759,15 @@ async def economy_check(_, message):
     if target.is_bot:
         return await message.reply("🤖 <b>ʙᴏᴛꜱ ᴄᴀɴɴᴏᴛ ʙᴇ ᴄʜᴇᴄᴋᴇᴅ.</b>")
     if target.id == message.from_user.id:
-        return await message.reply("❌ <b>ᴋʜᴜᴅ ᴋᴏ ᴄʜᴇᴄᴋ ɴᴀʜɪ.</b>")
+        return await message.reply("❌ <b>ʏᴏᴜ ᴄᴀɴɴᴏᴛ ᴄʜᴇᴄᴋ ʏᴏᴜʀꜱᴇʟꜰ.</b>")
 
     # ✅ Ensure target exists
     await ensure_user(target)
 
     result = await check_user(message.from_user.id, target.id)
     if not result["ok"]:
-        if result["reason"] == "insufficient":
-            return await message.reply("❌ <b>ʏᴏᴜ ɴᴇᴇᴅ 500 $.</b>")
+        if result["reason"] == "premium_only":
+            return await message.reply("💓 Checking protection time is an Elara Premium feature.\n✨ Unlock it → /premium")
         return await message.reply("❌ <b>ᴄʜᴇᴄᴋ ꜰᴀɪʟᴇᴅ.</b>")
 
     doc = result["target"]
@@ -785,13 +796,12 @@ async def economy_check(_, message):
         await app.send_message(message.from_user.id, details, parse_mode=ParseMode.HTML)
         if message.chat.type != ChatType.PRIVATE:
             return await message.reply(
-                "🔎 <b>ᴄʜᴇᴄᴋ ᴅᴇᴛᴀɪʟꜱ ꜱᴇɴᴛ ɪɴ ᴅᴍ.</b>\n\n"
-                f"<blockquote>💰 <b>ᴄʜᴀʀɢᴇᴅ</b> — <code>500</code> $</blockquote>",
+                "🔎 <b>ᴄʜᴇᴄᴋ ᴅᴇᴛᴀɪʟꜱ ꜱᴇɴᴛ ɪɴ ᴅᴍ.</b>",
                 parse_mode=ParseMode.HTML,
             )
     except Exception:
         return await message.reply(
-            "❌ <b>ᴅᴍ ɴᴀʜɪ ʙʜᴇᴊ ꜱᴀᴋᴀ.</b>\n"
+            "❌ <b>ᴄᴏᴜʟᴅ ɴᴏᴛ ꜱᴇɴᴅ ʏᴏᴜ ᴀ ᴅᴍ.</b>\n"
             "<i>ᴘʟᴇᴀꜱᴇ ꜱᴛᴀʀᴛ ᴛʜᴇ ʙᴏᴛ ɪɴ ᴅᴍ ꜰɪʀꜱᴛ.</i>",
             parse_mode=ParseMode.HTML,
         )
@@ -801,6 +811,8 @@ async def economy_check(_, message):
 @app.on_message(filters.command(["setemoji", "set_emoji"], prefixes=PREFIXES))
 async def economy_setemoji(_, message):
     await _ensure_from_message(message)
+    if not await is_premium(message.from_user.id):
+        return await message.reply("💓 Only Elara Premium members can set a custom emoji.\n✨ Unlock it → /premium")
     if len(message.command or []) != 2:
         return await message.reply(
             "❌ <b>ᴜꜱᴀɢᴇ:</b> <code>/setemoji 😎</code>\n\n"
@@ -997,7 +1009,7 @@ async def economy_addcoins(_, message):
     except ValueError:
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
     if amount <= 0:
-        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
+        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.</b>")
     if db is None:
         return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
     await ensure_user(target)
@@ -1031,7 +1043,7 @@ async def economy_removecoins(_, message):
     except ValueError:
         return await message.reply("❌ <b>ɪɴᴠᴀʟɪᴅ ᴀᴍᴏᴜɴᴛ.</b>")
     if amount <= 0:
-        return await message.reply("❌ <b>ᴘᴏꜱɪᴛɪᴠᴇ ʜᴏɴᴀ ᴄʜᴀʜɪʏᴇ.</b>")
+        return await message.reply("❌ <b>ᴀᴍᴏᴜɴᴛ ᴍᴜꜱᴛ ʙᴇ ᴘᴏꜱɪᴛɪᴠᴇ.</b>")
     if db is None:
         return await message.reply("❌ <b>ᴅᴀᴛᴀʙᴀꜱᴇ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ.</b>")
     users_col = db["users"]

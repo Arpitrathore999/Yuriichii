@@ -32,6 +32,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 from aiohttp import web
+from core.premium import is_premium
 from pyrogram import filters
 from pyrogram.enums import ParseMode
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -198,6 +199,13 @@ async def on_finish(s: dict):
     if not bet and FREE_REQUIRE_PVP and not humans_pvp:
         pay["coins"] = {}
     names = {p["uid"]: p["name"] for p in pay["winners"]}
+    if bet and pay["fee"]:
+        for uid in names:
+            if uid in pay["coins"] and await is_premium(uid):
+                cut = pay["coins"][uid] // 18          # 10% tax -> 5%
+                pay["coins"][uid] += cut
+                pay["prize"] += cut
+                pay["fee"] -= cut
     for uid, amt in pay["coins"].items():
         await _credit(uid, amt)
         if uid in names:   # for bet games only the profit counts, not the stake
@@ -219,7 +227,7 @@ async def on_finish(s: dict):
         money = (f"💰 <b>ᴘᴏᴛ:</b> <code>{pay['pot']}</code>\n"
                  f"🏆 <b>ᴘʀɪᴢᴇ:</b> <code>{pay['prize']}</code>\n"
                  f"⚡ <b>xᴘ:</b> <code>+{WIN_XP}</code>\n"
-                 f"💵 <b>ɢᴀᴍᴇ ꜰᴇᴇ ({FEE_PERCENT}%):</b> <code>{pay['fee']}</code>\n\n")
+                 f"💵 <b>ɢᴀᴍᴇ ꜰᴇᴇ:</b> <code>{pay['fee']}</code>\n\n")
         again = f"<code>/carrom {bet}</code>"
     else:
         won = max(pay["coins"].values()) if pay["coins"] else 0
@@ -332,7 +340,7 @@ async def carrom_game_button(_, query):
 
 # ─── /carrom ──────────────────────────────────────────────────────────────────
 def build_invite_text(host: str, code: str, bet: int) -> str:
-    prize = (f"💰 <b>ʙᴇᴛ:</b> <code>{bet}</code> ᴇᴀᴄʜ — ᴡɪɴɴᴇʀ ᴛᴀᴋᴇꜱ ᴛʜᴇ ᴘᴏᴛ ({FEE_PERCENT}% ꜰᴇᴇ ᴛᴏ ᴇʟᴀʀᴀ)\n"
+    prize = (f"💰 <b>ʙᴇᴛ:</b> <code>{bet}</code> ᴇᴀᴄʜ — ᴡɪɴɴᴇʀ ᴛᴀᴋᴇꜱ ᴛʜᴇ ᴘᴏᴛ ({FEE_PERCENT}% ꜰᴇᴇ, Premium 5%)\n"
              if bet else
              f"🏆 ᴡɪɴ: <code>+{WIN_COINS}</code> 💰 <code>+{WIN_XP}</code> xᴘ · ʟᴏꜱᴇ: <code>+{LOSE_XP}</code> xᴘ\n")
     return (

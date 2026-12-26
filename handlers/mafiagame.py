@@ -11,6 +11,7 @@ import os
 import random
 from datetime import datetime, timezone
 
+from core.premium import tax_rate
 from pyrogram import StopPropagation, filters
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import (
@@ -418,7 +419,7 @@ def _render_mafia_help() -> str:
         "━━━━━━━━━━━━━━━━━━━━━━━━\n\n"
         "🎮 <b>Free mode</b> — No entry, only XP\n"
         f"💰 <b>Paid mode</b> — {ENTRY_MIN}–{ENTRY_MAX} coins\n"
-        "🏆 Winners split the net pool (10% tax)\n\n"
+        "🏆 Winners split the net pool (10% tax, Premium 5%)\n\n"
 
         "━━━━━━━━━━━━━━━━━━━━━━━━\n"
         "📋 <b>COMMANDS</b>\n"
@@ -579,14 +580,14 @@ def _render_winner_card(game: MafiaGame, winner_name: str, share: int,
     for uid in game.winner_ids:
         p = game.get_player(uid)
         nm = p["name"] if p else str(uid)
-        payouts.append(f"• {_esc(nm)} — <code>+{share}</code>")
+        payouts.append(f"• {_esc(nm)} — <code>+{getattr(game, 'paid_shares', {}).get(uid, share)}</code>")
 
     players_line = ", ".join(_esc(p["name"]) for p in game.players)
 
     return (
         "👑 <b>Final Winner(s)</b> 👑\n\n"
         f"🎯 <b>Winning Side:</b> {game.winner_side.title()}\n"
-        f"💰 <b>Won:</b> <code>{game.net_prize}</code> ({int(GAME_FEE_PERCENT*100)}% fee)\n"
+        f"💰 <b>Won:</b> <code>{game.net_prize}</code> (after tax)\n"
         f"⚡ <b>XP gained:</b> <code>+{WINNER_XP}</code>\n"
         f"🏆 <b>Total Winners:</b> <code>{winners_count}</code>\n\n"
         "<b>Payouts:</b>\n" + "\n".join(payouts) + "\n\n"
@@ -1533,20 +1534,23 @@ async def _finish_game(game: MafiaGame, winner_side: str):
 
 
 async def _payout_paid_game(game: MafiaGame, winner_side: str) -> int:
-    pool = game.net_prize
-    if pool <= 0 or not game.winner_ids:
+    if game.net_prize <= 0 or not game.winner_ids:
         return 0
 
-    share = pool // len(game.winner_ids)
-    if share <= 0:
+    base = game.gross_pool // len(game.winner_ids)
+    if base <= 0:
         return 0
 
+    game.paid_shares = {}
     for uid in game.winner_ids:
+        game.paid_shares[uid] = base - int(base * await tax_rate(uid))
         await _ensure_user_record(uid)
-        await _payout_winner(uid, share)
+        await _payout_winner(uid, game.paid_shares[uid])
 
+    game.net_prize = sum(game.paid_shares.values())
+    game.tax_amount = game.gross_pool - game.net_prize
     await _credit_elara(game.tax_amount)
-    return share
+    return min(game.paid_shares.values())
 
 
 async def _award_xp_only(game: MafiaGame, winner_side: str):

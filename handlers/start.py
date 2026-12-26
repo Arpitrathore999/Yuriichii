@@ -247,11 +247,11 @@ def _rich_economy() -> str:
 
 <table>
 <tr><th>ᴄᴏᴍᴍᴀɴᴅ</th><th>ᴋᴀᴀᴍ</th></tr>
-<tr><td><code>.bal</code></td><td>ᴘʀᴏꜰɪʟᴇ & ʙᴀʟᴀɴᴄᴇ ᴅᴇᴋʜᴏ</td></tr>
+<tr><td><code>.bal</code></td><td>ᴠɪᴇᴡ ᴘʀᴏꜰɪʟᴇ & ʙᴀʟᴀɴᴄᴇ</td></tr>
 <tr><td><code>.daily</code></td><td>2,000 ᴇᴅᴏʟʟᴇʀꜱ ᴄʟᴀɪᴍ <i>(ᴅᴍ)</i></td></tr>
 <tr><td><code>.wallet +300</code></td><td>ᴡᴀʟʟᴇᴛ ᴍᴇ ᴅᴀʟᴏ</td></tr>
 <tr><td><code>.wallet -300</code></td><td>ᴡᴀʟʟᴇᴛ ꜱᴇ ɴɪᴋᴀʟᴏ</td></tr>
-<tr><td><code>.give 500</code></td><td>ᴋɪꜱɪ ᴋᴏ ᴅᴏ <i>(ʀᴇᴘʟʏ)</i></td></tr>
+<tr><td><code>.give 500</code></td><td>ɢɪᴠᴇ ᴛᴏ ꜱᴏᴍᴇᴏɴᴇ <i>(ʀᴇᴘʟʏ)</i></td></tr>
 </table>
 </details>
 
@@ -260,9 +260,9 @@ def _rich_economy() -> str:
 
 <table>
 <tr><th>ᴄᴏᴍᴍᴀɴᴅ</th><th>ᴋᴀᴀᴍ</th></tr>
-<tr><td>⚔️ <code>.kill</code></td><td>ᴋɪꜱɪ ᴋᴏ ᴍᴀᴀʀᴏ <i>(ʀᴇᴘʟʏ)</i></td></tr>
-<tr><td>💸 <code>.rob [amount]</code></td><td>ᴋɪꜱɪ ᴋᴏ ʀᴏʙ ᴋᴀʀᴏ <i>(ʀᴇᴘʟʏ)</i></td></tr>
-<tr><td>✨ <code>.revive</code></td><td>ᴅᴇᴀᴅ ᴜꜱᴇʀ ᴋᴏ ᴢɪɴᴅᴀ ᴋᴀʀᴏ (500 $)</td></tr>
+<tr><td>⚔️ <code>.kill</code></td><td>ᴋɪʟʟ ꜱᴏᴍᴇᴏɴᴇ <i>(ʀᴇᴘʟʏ)</i></td></tr>
+<tr><td>💸 <code>.rob [amount]</code></td><td>ʀᴏʙ ꜱᴏᴍᴇᴏɴᴇ <i>(ʀᴇᴘʟʏ)</i></td></tr>
+<tr><td>✨ <code>.revive</code></td><td>ʀᴇᴠɪᴠᴇ ᴀ ᴅᴇᴀᴅ ᴜꜱᴇʀ (500 $)</td></tr>
 <tr><td>🛡️ <code>.protect 1d</code></td><td>24ʜ ᴘʀᴏᴛᴇᴄᴛɪᴏɴ (500 $)</td></tr>
 <tr><td>🔎 <code>.check</code></td><td>ᴜꜱᴇʀ ᴅᴇᴛᴀɪʟꜱ (500 $)</td></tr>
 </table>
@@ -273,11 +273,11 @@ def _rich_economy() -> str:
 
 <table>
 <tr><th>ᴄᴏᴍᴍᴀɴᴅ</th><th>ᴋᴀᴀᴍ</th></tr>
-<tr><td><code>.shop</code></td><td>ꜱʜᴏᴘ ᴅᴇᴋʜᴏ</td></tr>
+<tr><td><code>.shop</code></td><td>ᴏᴘᴇɴ ᴛʜᴇ ꜱʜᴏᴘ</td></tr>
 <tr><td><code>.buy &lt;id&gt;</code></td><td>ɪᴛᴇᴍ ᴋʜᴀʀɪᴅᴏ</td></tr>
-<tr><td><code>.inventory</code></td><td>ᴀᴘɴᴇ ɪᴛᴇᴍꜱ ᴅᴇᴋʜᴏ</td></tr>
-<tr><td><code>.sell &lt;id&gt;</code></td><td>ɪᴛᴇᴍ ʙᴇᴄʜᴏ (50% ʀᴇꜰᴜɴᴅ)</td></tr>
-<tr><td><code>.gift &lt;id&gt;</code></td><td>ɪᴛᴇᴍ ɢɪꜰᴛ ᴋᴀʀᴏ <i>(ʀᴇᴘʟʏ)</i></td></tr>
+<tr><td><code>.inventory</code></td><td>ᴠɪᴇᴡ ʏᴏᴜʀ ɪᴛᴇᴍꜱ</td></tr>
+<tr><td><code>.sell &lt;id&gt;</code></td><td>ꜱᴇʟʟ ᴀɴ ɪᴛᴇᴍ (50% ʀᴇꜰᴜɴᴅ)</td></tr>
+<tr><td><code>.gift &lt;id&gt;</code></td><td>ɢɪꜰᴛ ᴀɴ ɪᴛᴇᴍ <i>(ʀᴇᴘʟʏ)</i></td></tr>
 </table>
 </details>
 
@@ -345,11 +345,11 @@ def _rich_admin() -> str:
     return _management_page(
         "ᴀᴅᴍɪɴ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ",
         "ᴘʀᴏᴍᴏᴛᴇ, ᴅᴇᴍᴏᴛᴇ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.promote [0-3]</code></td><td>ᴜꜱᴇʀ ᴋᴏ ᴀᴅᴍɪɴ ʙᴀɴᴀᴏ</td></tr>
-<tr><td><code>.demote</code></td><td>ᴀᴅᴍɪɴ ʜᴀᴛᴀᴏ</td></tr>
+        """<tr><td><code>.promote [0-3]</code></td><td>ᴘʀᴏᴍᴏᴛᴇ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴀᴅᴍɪɴ</td></tr>
+<tr><td><code>.demote</code></td><td>ʀᴇᴍᴏᴠᴇ ᴀᴅᴍɪɴ</td></tr>
 <tr><td><code>.add &lt;rights&gt;</code></td><td>ꜱᴇʟᴇᴄᴛɪᴠᴇ ʀɪɢʜᴛꜱ ᴅᴏ</td></tr>
-<tr><td><code>.remove &lt;rights&gt;</code></td><td>ꜱᴇʟᴇᴄᴛɪᴠᴇ ʀɪɢʜᴛꜱ ʜᴀᴛᴀᴏ</td></tr>
-<tr><td><code>.adminlist</code></td><td>ᴀᴅᴍɪɴ ʟɪꜱᴛ ᴅᴇᴋʜᴏ</td></tr>""",
+<tr><td><code>.remove &lt;rights&gt;</code></td><td>ʀᴇᴍᴏᴠᴇ ꜱᴇʟᴇᴄᴛᴇᴅ ʀɪɢʜᴛꜱ</td></tr>
+<tr><td><code>.adminlist</code></td><td>ᴠɪᴇᴡ ᴀᴅᴍɪɴ ʟɪꜱᴛ</td></tr>""",
         "💡 ᴘʀᴏᴍᴏᴛᴇ ᴍᴏᴅᴇꜱ: <code>0</code> ᴛᴇᴍᴘ, <code>1</code> ᴊᴜɴɪᴏʀ, <code>2</code> ᴀꜱꜱɪꜱᴛᴀɴᴛ, <code>3</code> ꜰᴜʟʟ"
     )
 
@@ -357,7 +357,7 @@ def _rich_admin() -> str:
 def _rich_bans() -> str:
     return _management_page(
         "ʙᴀɴ & ᴍᴜᴛᴇ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ",
-        "ᴜꜱᴇʀꜱ ᴋᴏ ʀᴇꜱᴛʀɪᴄᴛ ᴋᴀʀɴᴇ ᴋᴇ ᴄᴏᴍᴍᴀɴᴅꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴄᴏᴍᴍᴀɴᴅꜱ ᴛᴏ ʀᴇꜱᴛʀɪᴄᴛ ᴜꜱᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
         """<tr><td>🔨 <code>.ban</code></td><td>ᴘᴇʀᴍᴀɴᴇɴᴛ ʙᴀɴ</td></tr>
 <tr><td>⏱️ <code>.tban 4h</code></td><td>ᴛᴇᴍᴘᴏʀᴀʀʏ ʙᴀɴ</td></tr>
 <tr><td>🤫 <code>.sban</code></td><td>ꜱɪʟᴇɴᴛ ʙᴀɴ</td></tr>
@@ -374,19 +374,19 @@ def _rich_bans() -> str:
 def _rich_filters() -> str:
     return _management_page(
         "ꜰɪʟᴛᴇʀꜱ",
-        "ᴀᴜᴛᴏ ʀᴇᴘʟʏ ᴛʀɪɢɢᴇʀꜱ ꜱᴇᴛ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ꜱᴇᴛ ᴀᴜᴛᴏ ʀᴇᴘʟʏ ᴛʀɪɢɢᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
         """<tr><td><code>.filter &lt;trigger&gt; &lt;reply&gt;</code></td><td>ɴᴀʏᴀ ꜰɪʟᴛᴇʀ</td></tr>
-<tr><td><code>.filters</code></td><td>ꜱᴀᴀʀᴇ ꜰɪʟᴛᴇʀꜱ ᴅᴇᴋʜᴏ</td></tr>
-<tr><td><code>.stopfilter &lt;trigger&gt;</code></td><td>ᴇᴋ ʜᴀᴛᴀᴏ</td></tr>
-<tr><td><code>.stopall</code></td><td>ꜱᴀᴀʀᴇ ʜᴀᴛᴀᴏ</td></tr>""",
-        "💡 ᴛʀɪɢɢᴇʀ ᴋᴇꜱ-ɪɴꜱᴇɴꜱɪᴛɪᴠᴇ. ᴍᴜʟᴛɪ ᴡᴏʀᴅ: <code>.filter \"hello bro\" ʜɪ!</code>"
+<tr><td><code>.filters</code></td><td>ᴠɪᴇᴡ ᴀʟʟ ꜰɪʟᴛᴇʀꜱ</td></tr>
+<tr><td><code>.stopfilter &lt;trigger&gt;</code></td><td>ʀᴇᴍᴏᴠᴇ ᴏɴᴇ</td></tr>
+<tr><td><code>.stopall</code></td><td>ʀᴇᴍᴏᴠᴇ ᴀʟʟ</td></tr>""",
+        "💡 ᴛʀɪɢɢᴇʀ ᴄᴀꜱᴇ-ɪɴꜱᴇɴꜱɪᴛɪᴠᴇ. ᴍᴜʟᴛɪ ᴡᴏʀᴅ: <code>.filter \"hello bro\" ʜɪ!</code>"
     )
 
 
 def _rich_greetings() -> str:
     return _management_page(
         "ɢʀᴇᴇᴛɪɴɢꜱ",
-        "ᴡᴇʟᴄᴏᴍᴇ & ɢᴏᴏᴅʙʏᴇ ᴍᴇꜱꜱᴀɢᴇꜱ ᴍᴀɴᴀɢᴇ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴍᴀɴᴀɢᴇ ᴡᴇʟᴄᴏᴍᴇ & ɢᴏᴏᴅʙʏᴇ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
         """<tr><td><code>.welcome on/off</code></td><td>ᴡᴇʟᴄᴏᴍᴇ ᴛᴏɢɢʟᴇ</td></tr>
 <tr><td><code>.goodbye on/off</code></td><td>ɢᴏᴏᴅʙʏᴇ ᴛᴏɢɢʟᴇ</td></tr>
 <tr><td><code>.setwelcome &lt;text&gt;</code></td><td>ᴄᴜꜱᴛᴏᴍ ᴡᴇʟᴄᴏᴍᴇ</td></tr>
@@ -401,10 +401,10 @@ def _rich_greetings() -> str:
 def _rich_locks() -> str:
     return _management_page(
         "ʟᴏᴄᴋꜱ",
-        "ɢʀᴏᴜᴘ ᴍᴇ ᴄᴏɴᴛᴇɴᴛ ᴛʏᴘᴇꜱ ʟᴏᴄᴋ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.lock &lt;types&gt;</code></td><td>ᴛʏᴘᴇꜱ ʟᴏᴄᴋ ᴋᴀʀᴏ</td></tr>
-<tr><td><code>.unlock &lt;types&gt;</code></td><td>ᴛʏᴘᴇꜱ ᴜɴʟᴏᴄᴋ ᴋᴀʀᴏ</td></tr>
-<tr><td><code>.locks</code></td><td>ᴀᴄᴛɪᴠᴇ ʟᴏᴄᴋꜱ ᴅᴇᴋʜᴏ</td></tr>
+        "ʟᴏᴄᴋ ᴄᴏɴᴛᴇɴᴛ ᴛʏᴘᴇꜱ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.lock &lt;types&gt;</code></td><td>ʟᴏᴄᴋ ᴛʏᴘᴇꜱ</td></tr>
+<tr><td><code>.unlock &lt;types&gt;</code></td><td>ᴜɴʟᴏᴄᴋ ᴛʏᴘᴇꜱ</td></tr>
+<tr><td><code>.locks</code></td><td>ᴠɪᴇᴡ ᴀᴄᴛɪᴠᴇ ʟᴏᴄᴋꜱ</td></tr>
 <tr><td><code>.locktypes</code></td><td>ꜱᴀᴀʀᴇ ᴛʏᴘᴇꜱ ʟɪꜱᴛ</td></tr>
 <tr><td><code>.lockwarns on/off</code></td><td>ᴡᴀʀɴ ᴛᴏɢɢʟᴇ</td></tr>""",
         "🔐 ᴛʏᴘᴇꜱ: <code>stickers</code> <code>gif</code> <code>text</code> <code>photo</code> <code>video</code> <code>music</code> <code>files</code> <code>voice msg</code> <code>video msg</code> <code>link</code> <code>all</code>"
@@ -414,50 +414,50 @@ def _rich_locks() -> str:
 def _rich_night() -> str:
     return _management_page(
         "ɴɪɢʜᴛ ᴍᴏᴅᴇ",
-        "ʀᴏᴢ ᴛɪᴍᴇ ᴘᴇ ɢʀᴏᴜᴘ ʙᴀɴᴅ ᴀᴜʀ ᴋʜᴜʟᴇɢᴀ (IST). ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.nightmode 23:00 06:00</code></td><td>ᴛɪᴍɪɴɢ ꜱᴇᴛ ᴋᴀʀᴏ</td></tr>
+        "ᴛʜᴇ ɢʀᴏᴜᴘ ᴄʟᴏꜱᴇꜱ ᴀɴᴅ ᴏᴘᴇɴꜱ ᴅᴀɪʟʏ ᴏɴ ꜱᴄʜᴇᴅᴜʟᴇ (ɪꜱᴛ). ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.nightmode 23:00 06:00</code></td><td>ꜱᴇᴛ ᴛɪᴍɪɴɢ</td></tr>
 <tr><td><code>.nightmode</code></td><td>ᴄᴜʀʀᴇɴᴛ ᴛɪᴍɪɴɢ</td></tr>
-<tr><td><code>.nightmode off</code></td><td>ʙᴀɴᴅ ᴋᴀʀᴏ</td></tr>""",
-        "🔐 ʙᴏᴛ ᴋᴏ ʙᴀɴ ᴜꜱᴇʀꜱ ʏᴀ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ ʀɪɢʜᴛ ᴅᴏ."
+<tr><td><code>.nightmode off</code></td><td>ᴛᴜʀɴ ᴏꜰꜰ</td></tr>""",
+        "🔐 ɢɪᴠᴇ ᴛʜᴇ ʙᴏᴛ ᴛʜᴇ ʙᴀɴ ᴜꜱᴇʀꜱ ᴏʀ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ ʀɪɢʜᴛ."
     )
 
 
 def _rich_pins() -> str:
     return _management_page(
         "ᴘɪɴꜱ",
-        "ᴍᴇꜱꜱᴀɢᴇꜱ ᴘɪɴ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.pin</code></td><td>ʀᴇᴘʟʏ ᴡᴀʟɪ ᴘɪɴ</td></tr>
-<tr><td><code>.pin loud</code></td><td>ɴᴏᴛɪꜰʏ ᴋᴇ ꜱᴀᴀᴛʜ ᴘɪɴ</td></tr>
-<tr><td><code>.unpin</code></td><td>ᴘɪɴ ʜᴀᴛᴀᴏ</td></tr>
-<tr><td><code>.pinned</code></td><td>ᴄᴜʀʀᴇɴᴛ ᴘɪɴ ᴅᴇᴋʜᴏ</td></tr>
-<tr><td><code>.unpinall</code></td><td>ꜱᴀᴀʀᴇ ᴘɪɴꜱ ʜᴀᴛᴀᴏ</td></tr>""",
-        "📌 ᴘɪɴ ʀɪɢʜᴛ ᴡᴀʟᴇ ᴀᴅᴍɪɴꜱ ᴏɴʟʏ ᴜꜱᴇ ᴋᴀʀ ꜱᴀᴋᴛᴇ ʜᴀɪɴ."
+        "ᴘɪɴ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.pin</code></td><td>ᴘɪɴ ᴛʜᴇ ʀᴇᴘʟɪᴇᴅ ᴍᴇꜱꜱᴀɢᴇ</td></tr>
+<tr><td><code>.pin loud</code></td><td>ᴘɪɴ ᴡɪᴛʜ ɴᴏᴛɪꜰɪᴄᴀᴛɪᴏɴ</td></tr>
+<tr><td><code>.unpin</code></td><td>ʀᴇᴍᴏᴠᴇ ᴘɪɴ</td></tr>
+<tr><td><code>.pinned</code></td><td>ᴠɪᴇᴡ ᴄᴜʀʀᴇɴᴛ ᴘɪɴ</td></tr>
+<tr><td><code>.unpinall</code></td><td>ʀᴇᴍᴏᴠᴇ ᴀʟʟ ᴘɪɴꜱ</td></tr>""",
+        "📌 ᴏɴʟʏ ᴀᴅᴍɪɴꜱ ᴡɪᴛʜ ᴘɪɴ ʀɪɢʜᴛꜱ ᴄᴀɴ ᴜꜱᴇ ᴛʜɪꜱ."
     )
 
 
 def _rich_purges() -> str:
     return _management_page(
         "ᴘᴜʀɢᴇꜱ",
-        "ʙᴜʟᴋ ᴍᴇꜱꜱᴀɢᴇ ᴅᴇʟᴇᴛᴇ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.purge</code></td><td>ʀᴇᴘʟʏ ꜱᴇ ꜱᴀʙ ᴅᴇʟᴇᴛᴇ</td></tr>
+        "ʙᴜʟᴋ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.purge</code></td><td>ᴅᴇʟᴇᴛᴇ ᴇᴠᴇʀʏᴛʜɪɴɢ ꜰʀᴏᴍ ᴛʜᴇ ʀᴇᴘʟʏ</td></tr>
 <tr><td><code>.purge 50</code></td><td>50 ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
 <tr><td><code>.spurge</code></td><td>ꜱɪʟᴇɴᴛ ᴘᴜʀɢᴇ</td></tr>
 <tr><td><code>.del</code> / <code>.d</code></td><td>ꜱɪɴɢʟᴇ ᴅᴇʟᴇᴛᴇ</td></tr>
 <tr><td><code>.purgefrom</code></td><td>ꜱᴛᴀʀᴛ ᴍᴀʀᴋ</td></tr>
 <tr><td><code>.purgeto</code></td><td>ᴛɪʟʟ ᴍᴀʀᴋ ᴅᴇʟᴇᴛᴇ</td></tr>""",
-        "⚠️ ᴍᴀx 1000 ᴍᴇꜱꜱᴀɢᴇꜱ ᴇᴋ ʙᴀᴀʀ ᴍᴇ."
+        "⚠️ ᴍᴀx 1000 ᴍᴇꜱꜱᴀɢᴇꜱ ᴀᴛ ᴏɴᴄᴇ."
     )
 
 
 def _rich_reports() -> str:
     return _management_page(
         "ʀᴇᴘᴏʀᴛꜱ",
-        "ᴜꜱᴇʀꜱ ᴀᴅᴍɪɴꜱ ᴋᴏ ʀᴇᴘᴏʀᴛ ᴋᴀʀ ꜱᴀᴋᴛᴇ ʜᴀɪɴ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>.report</code></td><td>ʀᴇᴘʟʏ ᴡᴀʟɪ ʀᴇᴘᴏʀᴛ</td></tr>
-<tr><td><code>@admin</code></td><td>ᴍᴇɴᴛɪᴏɴ ꜱᴇ ʀᴇᴘᴏʀᴛ</td></tr>
+        "ᴜꜱᴇʀꜱ ᴄᴀɴ ʀᴇᴘᴏʀᴛ ᴛᴏ ᴀᴅᴍɪɴꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td><code>.report</code></td><td>ʀᴇᴘᴏʀᴛ ᴛʜᴇ ʀᴇᴘʟɪᴇᴅ ᴍᴇꜱꜱᴀɢᴇ</td></tr>
+<tr><td><code>@admin</code></td><td>ʀᴇᴘᴏʀᴛ ʙʏ ᴍᴇɴᴛɪᴏɴ</td></tr>
 <tr><td><code>.reports on/off</code></td><td>ꜱʏꜱᴛᴇᴍ ᴛᴏɢɢʟᴇ</td></tr>
-<tr><td><code>.reports</code></td><td>ꜱᴛᴀᴛᴜꜱ ᴅᴇᴋʜᴏ</td></tr>""",
-        "🚨 ᴀᴅᴍɪɴꜱ ᴋᴏ ᴍᴇɴᴛɪᴏɴ ʜᴏᴛᴀ ʜᴀɪ ʀᴇᴘᴏʀᴛ ᴍᴇ."
+<tr><td><code>.reports</code></td><td>ᴠɪᴇᴡ ꜱᴛᴀᴛᴜꜱ</td></tr>""",
+        "🚨 ᴀᴅᴍɪɴꜱ ᴀʀᴇ ᴍᴇɴᴛɪᴏɴᴇᴅ ɪɴ ᴛʜᴇ ʀᴇᴘᴏʀᴛ."
     )
 
 
@@ -468,10 +468,10 @@ def _rich_warnings() -> str:
         """<tr><td><code>.warn</code></td><td>ᴡᴀʀɴ ᴅᴏ</td></tr>
 <tr><td><code>.dwarn</code></td><td>ᴅᴇʟᴇᴛᴇ + ᴡᴀʀɴ</td></tr>
 <tr><td><code>.swarn</code></td><td>ꜱɪʟᴇɴᴛ ᴡᴀʀɴ</td></tr>
-<tr><td><code>.warns</code></td><td>ᴡᴀʀɴ ʟɪꜱᴛ ᴅᴇᴋʜᴏ</td></tr>
-<tr><td><code>.rmwarn</code></td><td>ʟᴀᴛᴇꜱᴛ ᴡᴀʀɴ ʜᴀᴛᴀᴏ</td></tr>
-<tr><td><code>.resetwarn</code></td><td>ꜱᴀᴀʀᴇ ᴡᴀʀɴꜱ ʜᴀᴛᴀᴏ</td></tr>
-<tr><td><code>.warnings</code></td><td>ꜱᴇᴛᴛɪɴɢꜱ ᴅᴇᴋʜᴏ</td></tr>
+<tr><td><code>.warns</code></td><td>ᴠɪᴇᴡ ᴡᴀʀɴ ʟɪꜱᴛ</td></tr>
+<tr><td><code>.rmwarn</code></td><td>ʀᴇᴍᴏᴠᴇ ʟᴀᴛᴇꜱᴛ ᴡᴀʀɴ</td></tr>
+<tr><td><code>.resetwarn</code></td><td>ʀᴇᴍᴏᴠᴇ ᴀʟʟ ᴡᴀʀɴꜱ</td></tr>
+<tr><td><code>.warnings</code></td><td>ᴠɪᴇᴡ ꜱᴇᴛᴛɪɴɢꜱ</td></tr>
 <tr><td><code>.warnmode &lt;mode&gt;</code></td><td>ᴘᴜɴɪꜱʜ ᴍᴏᴅᴇ ꜱᴇᴛ</td></tr>
 <tr><td><code>.warnlimit &lt;1-100&gt;</code></td><td>ᴍᴀx ᴡᴀʀɴꜱ</td></tr>
 <tr><td><code>.warntime 7d</code></td><td>ᴡᴀʀɴ ᴇxᴘɪʀʏ</td></tr>""",
@@ -482,8 +482,8 @@ def _rich_warnings() -> str:
 def _rich_tag() -> str:
     return _management_page(
         "ᴛᴀɢ ᴀʟʟ",
-        "ɢʀᴏᴜᴘ ᴋᴇ ꜱᴀᴀʀᴇ ᴍᴇᴍʙᴇʀꜱ ᴋᴏ ᴛᴀɢ ᴋᴀʀᴏ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td>🏷️ <code>.all &lt;text&gt;</code></td><td>ꜱᴀʙᴋᴏ ᴛᴀɢ ᴋᴀʀᴏ</td></tr>
+        "ᴛᴀɢ ᴀʟʟ ɢʀᴏᴜᴘ ᴍᴇᴍʙᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        """<tr><td>🏷️ <code>.all &lt;text&gt;</code></td><td>ᴛᴀɢ ᴇᴠᴇʀʏᴏɴᴇ</td></tr>
 <tr><td>🏷️ <code>.call &lt;text&gt;</code></td><td>ꜱᴀᴍᴇ (ᴀʟɪᴀꜱ)</td></tr>
 <tr><td>🏷️ <code>.tagall &lt;text&gt;</code></td><td>ꜱᴀᴍᴇ (ᴀʟɪᴀꜱ)</td></tr>
 <tr><td>📩 <code>.all</code> <i>(reply)</i></td><td>ʀᴇᴘʟʏ ᴍᴇꜱꜱᴀɢᴇ ᴛᴀɢ</td></tr>
@@ -576,7 +576,7 @@ def _rich_game_wordseek() -> str:
 <tr><td>ᴛʏᴘᴇ ᴡᴏʀᴅ</td><td>ɢᴜᴇꜱꜱ ɪɴ ɢʀᴏᴜᴘ</td></tr>
 <tr><td><code>/wordhint</code></td><td>ɢᴇᴛ ᴀ ʜɪɴᴛ (-5 ᴘᴛꜱ)</td></tr>
 <tr><td><code>/wordcancel</code></td><td>ᴄᴀɴᴄᴇʟ ᴀᴄᴛɪᴠᴇ ɢᴀᴍᴇ</td></tr>
-<tr><td><code>/wordtop</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ ᴅᴇᴋʜᴏ</td></tr>
+<tr><td><code>/wordtop</code></td><td>ᴠɪᴇᴡ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/wordstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
 <tr><td><code>/wordhelp</code></td><td>ɢᴀᴍᴇ ʜᴇʟᴘ</td></tr>""",
         "🎨 ᴛɪʟᴇ ᴍᴇᴀɴɪɴɢꜱ: 🟩 ᴄᴏʀʀᴇᴄᴛ ᴘᴏꜱɪᴛɪᴏɴ • 🟨 ᴡʀᴏɴɢ ᴘᴏꜱɪᴛɪᴏɴ • 🟥 ɴᴏᴛ ɪɴ ᴡᴏʀᴅ"
@@ -658,9 +658,9 @@ def _rich_game_rps() -> str:
     return _game_page(
         "🪨📄✂️ ʀᴘꜱ ᴀʀᴇɴᴀ",
         "ᴍᴜʟᴛɪ-ᴘʟᴀʏᴇʀ ʀᴏᴄᴋ ᴘᴀᴘᴇʀ ꜱᴄɪꜱꜱᴏʀꜱ ᴛᴏᴜʀɴᴀᴍᴇɴᴛ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>/rps</code></td><td>ʀᴘꜱ ʜᴇʟᴘ ᴅᴇᴋʜᴏ</td></tr>
+        """<tr><td><code>/rps</code></td><td>ᴠɪᴇᴡ ʀᴘꜱ ʜᴇʟᴘ</td></tr>
 <tr><td><code>/rps 100</code></td><td>ꜱᴛᴀʀᴛ ᴀʀᴇɴᴀ ᴡɪᴛʜ 100ᴄ</td></tr>
-<tr><td><code>/joinrps</code></td><td>ᴀᴄᴛɪᴠᴇ ᴀʀᴇɴᴀ ᴊᴏɪɴ ᴋᴀʀᴏ</td></tr>
+<tr><td><code>/joinrps</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ᴀᴄᴛɪᴠᴇ ᴀʀᴇɴᴀ</td></tr>
 <tr><td><code>/rpsinfo</code></td><td>ᴀᴀʀᴇɴᴀ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/rpscancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
 <tr><td><code>/rpsstats</code></td><td>ʏᴏᴜʀ ʀᴘꜱ ꜱᴛᴀᴛꜱ</td></tr>
@@ -673,10 +673,10 @@ def _rich_game_rps() -> str:
 def _rich_game_mafia() -> str:
     return _game_page(
         "🎭 ᴍᴀꜰɪᴀ",
-        "ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ. ᴍᴀꜰɪᴀ ᴋᴏ ᴘᴀᴋᴀᴅᴏ! ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ. ᴄᴀᴛᴄʜ ᴛʜᴇ ᴍᴀꜰɪᴀ! ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
         """<tr><td><code>/mafia free</code></td><td>ꜰʀᴇᴇ ɢᴀᴍᴇ ꜱᴛᴀʀᴛ</td></tr>
 <tr><td><code>/mafia 500</code></td><td>ᴘᴀɪᴅ ɢᴀᴍᴇ (500ᴄ)</td></tr>
-<tr><td><code>/joinmafia</code></td><td>ɢᴀᴍᴇ ᴊᴏɪɴ ᴋᴀʀᴏ</td></tr>
+<tr><td><code>/joinmafia</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/mafiainfo</code></td><td>ᴀᴀʀᴇɴᴀ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/mafiacancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
 <tr><td><code>/mafiastats</code></td><td>ʏᴏᴜʀ ᴍᴀꜰɪᴀ ꜱᴛᴀᴛꜱ</td></tr>
@@ -694,7 +694,7 @@ def _rich_game_pixel() -> str:
 <tr><td><code>/pixel 500</code></td><td>ᴘᴀɪᴅ ɢᴀᴍᴇ (ᴍᴇᴅɪᴜᴍ)</td></tr>
 <tr><td><code>/pixel free easy</code></td><td>ꜰʀᴇᴇ ᴇᴀꜱʏ (5x10)</td></tr>
 <tr><td><code>/pixel 500 hard</code></td><td>ᴘᴀɪᴅ ʜᴀʀᴅ (10x10)</td></tr>
-<tr><td><code>/joinpixel</code></td><td>ɢᴀᴍᴇ ᴊᴏɪɴ ᴋᴀʀᴏ</td></tr>
+<tr><td><code>/joinpixel</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/pixelinfo</code></td><td>ɢᴀᴍᴇ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/pixelcancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
 <tr><td><code>/pixelstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
@@ -708,8 +708,8 @@ def _rich_game_shadow() -> str:
     return _game_page(
         "🎭 ꜱʜᴀᴅᴏᴡ ꜱʏɴᴅɪᴄᴀᴛᴇ",
         "ᴛʜᴇ ᴍᴏᴅᴇʀɴ ʀᴀᴊᴀ-ᴍᴀɴᴛʀɪ-ᴄʜᴏʀ-ꜱɪᴘᴀʜɪ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
-        """<tr><td><code>/syndicate</code></td><td>ɴᴇᴡ ʟᴏʙʙʏ ᴄʀᴇᴀᴛᴇ ᴋᴀʀᴏ</td></tr>
-<tr><td><code>/joinsyndicate</code></td><td>ɢᴀᴍᴇ ᴊᴏɪɴ ᴋᴀʀᴏ</td></tr>
+        """<tr><td><code>/syndicate</code></td><td>ᴄʀᴇᴀᴛᴇ ᴀ ɴᴇᴡ ʟᴏʙʙʏ</td></tr>
+<tr><td><code>/joinsyndicate</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/leavesyndicate</code></td><td>ʟᴏʙʙʏ ꜱᴇ ɴɪᴋᴀʟᴏ</td></tr>
 <tr><td><code>/syndicateinfo</code></td><td>ꜰᴜʟʟ ʀᴜʟᴇꜱ</td></tr>
 <tr><td><code>/syndicatestats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
