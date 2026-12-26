@@ -70,7 +70,7 @@ def _filter_kwargs(kwargs: dict) -> dict:
 # ── Empty privileges = full demote ────────────────────────────────────────────
 
 def _empty_privileges():
-    """Saare flags False → clear demote signal."""
+    """All flags False → clear demote signal."""
     all_false = {
         "can_manage_chat": False,
         "can_delete_messages": False,
@@ -94,7 +94,7 @@ def _empty_privileges():
 
 
 async def _full_demote(chat_id, user_id):
-    """User ko poora normal member bana de."""
+    """Make the user a normal member again."""
     try:
         await app.promote_chat_member(chat_id, user_id, privileges=_empty_privileges())
     except TypeError:
@@ -604,7 +604,7 @@ async def cmd_adminlist(_, message):
 def _add_help_text():
     return (
         rich_heading("➕ ᴀᴅᴅ ᴄᴏᴍᴍᴀɴᴅ ɢᴜɪᴅᴇ", level=3)
-        + "<i>ᴜꜱᴇʀ ᴋᴏ ᴀᴅᴍɪɴ ʙᴀɴᴀɴᴇ ᴋᴇ ʟɪʏᴇ</i>\n\n"
+        + "<i>ᴛᴏ ᴍᴀᴋᴇ ᴀ ᴜꜱᴇʀ ᴀᴅᴍɪɴ</i>\n\n"
         + rich_kv_table([
             ("📌 ᴜꜱᴀɢᴇ",   "<code>.add</code> <i>(reply)</i>"),
             ("🔤 ᴘʀᴇꜰɪx",   "<code>.</code>  <code>/</code>  <code>!</code>"),
@@ -615,8 +615,8 @@ def _add_help_text():
         + rich_kv_table([
             (".add",              "ꜰᴜʟʟ ᴀᴅᴍɪɴ ʀɪɢʜᴛꜱ"),
             (".add delete ban",   "ꜱᴇʟᴇᴄᴛɪᴠᴇ ʀɪɢʜᴛꜱ"),
-            (".add @username",    "ᴜꜱᴇʀɴᴀᴍᴇ ꜱᴇ"),
-            (".add <reply>",      "ʀᴇᴘʟʏ ᴋᴀʀᴋᴇ"),
+            (".add @username",    "ʙʏ ᴜꜱᴇʀɴᴀᴍᴇ"),
+            (".add <reply>",      "ʀᴇᴘʟʏ ᴛᴏ ᴜꜱᴇʀ"),
         ], headers=["ᴄᴏᴍᴍᴀɴᴅ", "ᴋᴀᴀᴍ"])
         + "\n"
         + rich_heading("🔐 ᴀᴠᴀɪʟᴀʙʟᴇ ʀɪɢʜᴛꜱ", level=4)
@@ -632,14 +632,14 @@ def _add_help_text():
             ("stories",    "ᴍᴀɴᴀɢᴇ ꜱᴛᴏʀɪᴇꜱ"),
         ], headers=["ʀɪɢʜᴛ", "ᴋᴀᴀᴍ"])
         + "\n"
-        + rich_note("💡 ʀᴇᴘʟʏ ᴋᴀʀᴋᴇ <code>.add</code> ʙʜᴇᴊɴᴇ ꜱᴇ ꜰᴜʟʟ ᴀᴅᴍɪɴ ʙᴀɴ ᴊᴀᴀᴛᴀ ʜᴀɪ.")
+        + rich_note("💡 ʀᴇᴘʟʏ ᴡɪᴛʜ <code>.add</code> ᴛᴏ ᴀᴅᴅ ᴀɴ ᴀᴅᴍɪɴ ᴡɪᴛʜ ꜰᴜʟʟ ʀɪɢʜᴛꜱ ᴇxᴄᴇᴘᴛ ʙᴀɴ.")
     )
 
 
 def _remove_help_text():
     return (
         rich_heading("➖ ʀᴇᴍᴏᴠᴇ ᴄᴏᴍᴍᴀɴᴅ ɢᴜɪᴅᴇ", level=3)
-        + "<i>ᴀᴅᴍɪɴ ʀɪɢʜᴛꜱ ʜᴀᴛᴀɴᴇ ᴋᴇ ʟɪʏᴇ</i>\n\n"
+        + "<i>ᴛᴏ ʀᴇᴍᴏᴠᴇ ᴀᴅᴍɪɴ ʀɪɢʜᴛꜱ</i>\n\n"
         + rich_kv_table([
             ("📌 ᴜꜱᴀɢᴇ",   "<code>.remove</code> <i>(reply)</i>"),
             ("🔤 ᴘʀᴇꜰɪx",   "<code>.</code>  <code>/</code>  <code>!</code>"),
@@ -649,19 +649,19 @@ def _remove_help_text():
         + rich_heading("📖 ᴇxᴀᴍᴘʟᴇꜱ", level=4)
         + rich_kv_table([
             (".remove",           "ꜰᴜʟʟ ᴅᴇᴍᴏᴛᴇ"),
-            (".remove delete",    "ꜱɪʀꜰ ᴅᴇʟᴇᴛᴇ ʜᴀᴛᴀᴏ"),
-            (".remove @username", "ᴜꜱᴇʀɴᴀᴍᴇ ꜱᴇ"),
-            (".remove <reply>",   "ʀᴇᴘʟʏ ᴋᴀʀᴋᴇ"),
+            (".remove delete",    "ʀᴇᴍᴏᴠᴇ ᴅᴇʟᴇᴛᴇ ʀɪɢʜᴛ ᴏɴʟʏ"),
+            (".remove @username", "ʙʏ ᴜꜱᴇʀɴᴀᴍᴇ"),
+            (".remove <reply>",   "ʀᴇᴘʟʏ ᴛᴏ ᴜꜱᴇʀ"),
         ], headers=["ᴄᴏᴍᴍᴀɴᴅ", "ᴋᴀᴀᴍ"])
         + "\n"
-        + rich_note("⚠️ ᴋᴏɪ ʀɪɢʜᴛ ɴᴀ ᴅᴇɴᴇ ᴘᴇ ꜰᴜʟʟ ᴅᴇᴍᴏᴛᴇ ʜᴏ ᴊᴀᴀʏᴇɢᴀ.")
+        + rich_note("⚠️ ᴡɪᴛʜ ɴᴏ ʀɪɢʜᴛ ɢɪᴠᴇɴ, ᴛʜᴇ ᴜꜱᴇʀ ɪꜱ ꜰᴜʟʟʏ ᴅᴇᴍᴏᴛᴇᴅ.")
     )
 
 
 def _title_help_text():
     return (
         rich_heading("👑 ᴛɪᴛʟᴇ ᴄᴏᴍᴍᴀɴᴅ ɢᴜɪᴅᴇ", level=3)
-        + "<i>ᴀᴅᴍɪɴ ʀɪɢʜᴛꜱ ʜᴀᴛᴀɴᴇ ᴋᴇ ʟɪʏᴇ</i>\n\n"
+        + "<i>ᴛᴏ ʀᴇᴍᴏᴠᴇ ᴀᴅᴍɪɴ ʀɪɢʜᴛꜱ</i>\n\n"
         + rich_kv_table([
             ("📌 ᴜꜱᴀɢᴇ",   "<code>.title King</code> <i>(reply)</i>"),
             ("🔤 ᴘʀᴇꜰɪx",   "<code>.</code>  <code>/</code>  <code>!</code>"),
@@ -670,12 +670,12 @@ def _title_help_text():
         + "\n"
         + rich_heading("📖 ᴇxᴀᴍᴘʟᴇꜱ", level=4)
         + rich_kv_table([
-            (".title King",        "ʀᴇᴘʟʏ ᴋᴀʀᴋᴇ"),
-            (".title @user King",  "ᴜꜱᴇʀɴᴀᴍᴇ ꜱᴇ"),
-            (".title",             "ᴛɪᴛʟᴇ ʜᴀᴛᴀᴏ"),
+            (".title King",        "ʀᴇᴘʟʏ ᴛᴏ ᴜꜱᴇʀ"),
+            (".title @user King",  "ʙʏ ᴜꜱᴇʀɴᴀᴍᴇ"),
+            (".title",             "ʀᴇᴍᴏᴠᴇ ᴛɪᴛʟᴇ"),
         ], headers=["ᴄᴏᴍᴍᴀɴᴅ", "ᴋᴀᴀᴍ"])
         + "\n"
-        + rich_note("👑 ᴏɴʟʏ ᴀᴅᴍɪɴꜱ ᴋᴏ ᴄᴜꜱᴛᴏᴍ ᴛɪᴛʟᴇ ᴍɪʟ sᴀᴋᴛᴀ ʜᴀɪ.")
+        + rich_note("👑 ᴏɴʟʏ ᴀᴅᴍɪɴꜱ ᴄᴀɴ ɢᴇᴛ ᴀ ᴄᴜꜱᴛᴏᴍ ᴛɪᴛʟᴇ.")
     )
 
 
