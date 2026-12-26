@@ -53,7 +53,7 @@ async def build_top_text(chat_id):
             print("[LUDO group top]", type(e).__name__, e, flush=True)
     lines = "\n".join(f"{i}. {escape(r.get('name', 'Player')[:28])} – <b>{int(r.get('points', 0))}</b>"
                       for i, r in enumerate(rows, start=1))
-    return f"<blockquote><b>LUDO</b>\n<b>Top Players</b> (points)\n{lines or 'No winners yet, play the first game!'}</blockquote>"
+    return f"<b>Top Players</b> (points)\n{lines or 'No winners yet, play the first game!'}</blockquote>"
 
 
 # ---------- Telegram Game ----------
