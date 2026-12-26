@@ -1,34 +1,83 @@
 <!doctype html>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Elara Premium</title>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Outfit:wght@400;600&display=swap" rel="stylesheet">
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-body{margin:0;padding:20px;font-family:system-ui;background:#14081c;color:#fff}
-h1{text-align:center;color:#ff7ac8}
-.card{background:#24102f;border:1px solid #7a2c78;border-radius:16px;padding:14px;margin:12px 0;line-height:1.8}
-button{width:100%;padding:16px;margin:6px 0;border:0;border-radius:14px;background:#e0428f;color:#fff;font-size:17px;font-weight:700}
-small{color:#c9a9d6}#msg{text-align:center}
+:root{--ink:#190a22;--plum:#2b1238;--rose:#ff5fa8;--pearl:#ffeaf6;--mauve:#b899c4;--gold:#ffd58a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:radial-gradient(120% 60% at 50% 0,#4a1a55 0,var(--ink) 70%) var(--ink);color:var(--pearl);font:400 15px/1.45 Outfit,system-ui,sans-serif;min-height:100vh}
+main{max-width:420px;margin:auto;padding:20px 18px calc(108px + env(safe-area-inset-bottom))}
+.pass{position:relative;overflow:hidden;aspect-ratio:1.7;border-radius:22px;padding:22px;display:flex;flex-direction:column;justify-content:space-between;color:#35082a;
+ background:linear-gradient(125deg,#ffd9ee,#ff86c1 35%,#c98bff 65%,#ffe0b8);box-shadow:0 18px 44px -14px #ff5fa899}
+.pass::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 40%,#ffffffb0 50%,transparent 60%);transform:translateX(-100%);animation:shine 1.4s .4s ease-out}
+@keyframes shine{to{transform:translateX(100%)}}
+@media (prefers-reduced-motion:reduce){.pass::after{animation:none;display:none}}
+h1{font:700 30px/1.05 Cinzel,serif}
+.pass b{font-size:18px}
+ul{list-style:none;padding:0;margin:22px 0}
+li{display:flex;justify-content:space-between;gap:12px;padding:9px 2px;border-bottom:1px solid #ffffff17}
+li span:last-child{color:var(--gold);font-weight:600;text-align:right}
+.plans{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.plan{font:inherit;color:inherit;text-align:left;padding:14px;border-radius:16px;border:2px solid #ffffff1f;background:var(--plum);cursor:pointer}
+.plan[aria-pressed=true]{border-color:var(--rose);background:#4a1a47}
+.plan strong{display:block;font:700 24px Cinzel,serif}
+.plan small{display:block;color:var(--mauve)}
+.plan em{font-style:normal;color:var(--gold);font-size:13px}
+.bar{position:fixed;left:0;right:0;bottom:0;padding:12px 18px calc(12px + env(safe-area-inset-bottom));background:#190a22f2;text-align:center}
+#pay{display:block;width:100%;max-width:384px;margin:auto;padding:16px;border:0;border-radius:16px;background:linear-gradient(90deg,#ff4f9d,#b864ff);color:#fff;font:600 17px Outfit,system-ui,sans-serif;cursor:pointer}
+#pay:disabled{opacity:.6}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+#msg{font-size:13px;color:var(--mauve);margin-top:6px}
 </style>
-<h1>💓 Elara Premium</h1>
-<div class="card">🎁 $5000 daily<br>⚔️ $200–400 per kill<br>🔢 400 kills + 400 robs/day<br>🧾 5% tax<br>🛡️ 2 day protection<br>🏦 30% wallet safe<br>✨ Custom emoji, /check, /detail</div>
-<div id="plans"></div><p id="msg"></p>
-<small>Buying again before expiry extends your time. Terms: /premium → Terms and Policy in the bot.</small>
+</head>
+<body>
+<main>
+  <div class="pass"><h1>Elara<br>Premium</h1><b id="who">Member pass</b></div>
+  <ul>
+    <li><span>Daily reward</span><span>$5,000</span></li>
+    <li><span>Every kill</span><span>$200–400</span></li>
+    <li><span>Daily kills and robs</span><span>400 each</span></li>
+    <li><span>Tax</span><span>Only 5%</span></li>
+    <li><span>Protection</span><span>2 days</span></li>
+    <li><span>Wallet safe from robbery</span><span>30%</span></li>
+    <li><span>Custom emoji, /check, /detail</span><span>Unlocked</span></li>
+  </ul>
+  <div class="plans" id="plans"></div>
+</main>
+<div class="bar"><button id="pay"></button><p id="msg">Paid securely with Telegram Stars</p></div>
 <script>
-const tg=window.Telegram.WebApp, gift=new URLSearchParams(location.search).get('gift')||'0', msg=document.getElementById('msg');
-tg.ready(); tg.expand();
-for(const p of __PLANS__){
-  const b=document.createElement('button');
-  b.textContent=`${p.label} • ⭐ ${p.stars}`;
-  b.onclick=async()=>{
-    b.disabled=true; msg.textContent='Loading…';
-    try{
-      const r=await fetch('/premium/invoice?'+new URLSearchParams({init:tg.initData,plan:p.id,gift}));
-      const d=await r.json();
-      if(!d.link) throw new Error(d.error);
-      msg.textContent='';
-      tg.openInvoice(d.link,s=>{msg.textContent=s==='paid'?'✅ Payment done! Check the bot chat.':''; b.disabled=false;});
-    }catch(e){msg.textContent=e.message||'Error, please try again.'; b.disabled=false;}
-  };
-  document.getElementById('plans').appendChild(b);
+const tg=window.Telegram&&window.Telegram.WebApp, $=id=>document.getElementById(id);
+const gift=new URLSearchParams(location.search).get('gift')||'0', plans=__PLANS__;
+let chosen=plans[plans.length-1];
+if(tg){tg.ready();tg.expand();try{tg.setHeaderColor('#4a1a55')}catch(e){}}
+const name=tg&&tg.initDataUnsafe.user&&tg.initDataUnsafe.user.first_name;
+$('who').textContent=gift!=='0'?'Gift for ID '+gift:(name||'Member pass');
+const label=()=>$('pay').textContent=`Pay ⭐ ${chosen.stars} for ${chosen.label}`;
+for(const p of plans){
+  const b=document.createElement('button'); b.className='plan';
+  const save=plans[0].stars*(p.days/plans[0].days)-p.stars;
+  b.innerHTML=`<small>${p.label}</small><strong>⭐ ${p.stars}</strong><em>${save>0?'Save ⭐ '+save:p.days+' days'}</em>`;
+  b.setAttribute('aria-pressed',p===chosen);
+  b.onclick=()=>{chosen=p;document.querySelectorAll('.plan').forEach(x=>x.setAttribute('aria-pressed',x===b));label();};
+  $('plans').appendChild(b);
 }
+label();
+$('pay').onclick=async()=>{
+  const pay=$('pay'), msg=$('msg'); pay.disabled=true; msg.textContent='Opening payment…';
+  try{
+    const r=await fetch('/premium/invoice?'+new URLSearchParams({init:tg.initData,plan:chosen.id,gift}));
+    const d=await r.json();
+    if(!d.link) throw new Error(d.error);
+    tg.openInvoice(d.link,s=>{
+      pay.disabled=false;
+      if(s==='paid'){pay.disabled=true;pay.textContent='Premium activated';msg.textContent='Check the bot chat for confirmation.';setTimeout(()=>tg.close(),2000);}
+      else msg.textContent=s==='failed'?'Payment failed. Please try again.':'Paid securely with Telegram Stars';
+    });
+  }catch(e){msg.textContent=e.message||'Could not open payment. Please try again.';pay.disabled=false;}
+};
 </script>
+</body>
+</html>
