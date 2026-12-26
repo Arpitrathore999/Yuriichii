@@ -10,6 +10,7 @@ import hmac
 import json
 import logging
 import random
+import re
 import time
 from urllib.parse import parse_qsl
 
@@ -22,6 +23,8 @@ TURN_SEC = 30
 BOT_NAMES = ["Yuna", "Kaito", "Mira", "Rex", "Nova", "Zoya"]
 CFG = {"token": "", "bot": "", "app": "uno", "on_finish": None}
 ROOMS = {}
+CODES = {}  # code -> (chat_id, owner uid), so an expired room comes back with the same code
+CODE_RE = re.compile(r"[A-Z0-9]{6}")
 
 
 def configure(**kw):
@@ -39,13 +42,16 @@ def new_code():
             return c
 
 
-def create_room(chat_id=None, host_uid=None):
+def create_room(chat_id=None, host_uid=None, code=None):
     if chat_id is not None:  # one fresh lobby per chat: drop older empty lobbies
         for code, r in list(ROOMS.items()):
             if r.chat_id == chat_id and r.phase == "lobby" and not r.humans_online():
                 ROOMS.pop(code, None)
-    r = Room(new_code(), chat_id, host_uid)
+    r = Room(code or new_code(), chat_id, host_uid)
     ROOMS[r.code] = r
+    CODES[r.code] = (chat_id, host_uid)
+    while len(CODES) > 2000:
+        CODES.pop(next(iter(CODES)))
     return r
 
 
@@ -132,6 +138,7 @@ def _push(ws, obj):
 class Room:
     def __init__(s, code, chat_id, host_uid):
         s.code, s.chat_id, s.host_uid = code, chat_id, host_uid
+        s.owner_uid = host_uid  # whoever made the room takes the crown back on return
         s.players, s.specs = [], {}
         s.phase, s.gen, s.touched = "lobby", 0, time.time()
         s.log, s.chat, s.chatn = [], [], 0
@@ -246,19 +253,53 @@ class Room:
         s.sync()
 
     def kick(s, uid, i):
-        if not s.is_host(uid) or s.phase != "lobby" or not isinstance(i, int) or not 0 < i < len(s.players):
+        if not s.is_host(uid) or s.phase != "lobby" or not isinstance(i, int) or not 0 <= i < len(s.players):
             return
         p = s.players[i]
         if not p.bot and p.uid == s.host_uid:
             return
         s.players.pop(i)
         _push(p.ws, {"t": "kicked"})
+        s.settle()
         s.sync()
 
-    def reassign_host(s):
-        hs = [p for p in s.players if not p.bot]
-        if hs and not any(p.uid == s.host_uid for p in hs):
-            s.host_uid = hs[0].uid
+    @staticmethod
+    def online(p):
+        return p.ws is not None and not p.ws.closed
+
+    def ensure_host(s):
+        """In the lobby and on the results screen the host must be someone who is actually here."""
+        if s.phase == "play":
+            return
+        humans = [p for p in s.players if not p.bot]
+        pool = [p for p in humans if s.online(p)] or humans
+        if not pool:
+            return
+        for want in (s.owner_uid, s.host_uid):
+            if any(p.uid == want for p in pool):
+                s.host_uid = want
+                return
+        s.host_uid = pool[0].uid
+
+    def settle(s):
+        """Seat waiting spectators in free lobby seats, then make sure there is a host."""
+        if s.phase == "lobby":
+            for w, p in list(s.specs.items()):
+                if len(s.players) >= 4:
+                    break
+                if s.idx(p.uid) < 0:
+                    del s.specs[w]
+                    p.ws, p.off = w, 0
+                    s.players.append(p)
+        s.ensure_host()
+
+    def to_lobby(s):
+        s.players = [p for p in s.players if p.bot or s.online(p)]
+        for p in s.players:
+            p.hand, p.rank, p.gone, p.uno, p.strikes = [], 0, False, False, 0
+        s.reset_game()
+        s.phase = "lobby"
+        s.settle()
 
     def start(s, uid):
         if not s.is_host(uid) or s.phase != "lobby" or len(s.players) < 2:
@@ -294,12 +335,7 @@ class Room:
     def again(s, uid):
         if not s.is_host(uid) or s.phase != "over":
             return
-        s.players = [p for p in s.players if p.bot or (p.ws is not None and not p.ws.closed)]
-        for p in s.players:
-            p.hand, p.rank, p.gone, p.uno, p.strikes = [], 0, False, False, 0
-        s.reset_game()
-        s.phase = "lobby"
-        s.reassign_host()
+        s.to_lobby()
         s.sync()
 
     def leave(s, uid):
@@ -308,11 +344,9 @@ class Room:
             return
         p = s.players[i]
         if s.phase == "lobby" or s.phase == "over":
+            # the room stays (cleanup_loop removes idle ones) so coming back works
             s.players.pop(i)
-            s.reassign_host()
-            if not any(not q.bot for q in s.players):
-                ROOMS.pop(s.code, None)
-                return
+            s.settle()
             s.sync()
         elif s.inn(p):
             s.add_log(p.name + " left the game.")
@@ -380,7 +414,7 @@ class Room:
         p.hand = []
         if s.vuln and s.vuln["i"] == i:
             s.vuln = None
-        if len(s.active()) <= 1:
+        if len(s.active()) <= 1 or not any(not s.players[j].bot for j in s.active()):
             return s._finish()
         if s.turn == i:
             s.end_turn()
@@ -613,6 +647,7 @@ class Room:
         order = ranked + rest
         s.rewards = len({p.uid for p in ranked if p.verified and not p.bot}) >= 2
         s.results = [{"id": p.uid, "name": p.name, "bot": p.bot, "gone": p.gone} for p in order]
+        s.ensure_host()
         s.sync()
         cb = CFG.get("on_finish")
         if cb:
@@ -644,23 +679,32 @@ def _join(ws, conn, d):
     code = str(d.get("room") or "").upper()[:12]
     room = ROOMS.get(code)
     if room is None:
-        room = create_room(None, uid)
+        if CODE_RE.fullmatch(code):  # same code, so friends with the same link meet again
+            chat_id, owner = CODES.get(code, (None, None))
+            room = create_room(chat_id, owner or uid, code)
+        else:
+            room = create_room(None, uid)
         if code:
             _push(ws, {"t": "toast", "text": "Room expired, new room created"})
     room.touched = time.time()
+    if room.host_uid is None:
+        room.host_uid = room.owner_uid = uid
+    # results screen that everybody else has left: go straight back to the lobby
+    if room.phase == "over" and not any(not p.bot and p.uid != uid and room.online(p) for p in room.players):
+        room.to_lobby()
     i = room.idx(uid)
     if i >= 0:
         p = room.players[i]
         p.ws, p.off = ws, 0
         p.name, p.photo = name, photo or p.photo
-    elif room.phase == "lobby" and len(room.players) < 4:
+    else:
         p = P(uid, name, False, uname, photo, verified)
         p.ws = ws
-        room.players.append(p)
-        if room.host_uid is None:
-            room.host_uid = uid
-    else:
-        room.specs[ws] = name
+        if room.phase == "lobby" and len(room.players) < 4:
+            room.players.append(p)
+        else:
+            room.specs[ws] = p
+    room.settle()
     conn["room"], conn["uid"] = room, uid
     _push(ws, {"t": "hello", "uid": uid, "bot": CFG["bot"], "app": CFG["app"]})
     room.sync()
@@ -707,6 +751,7 @@ def _drop(ws, conn):
     if i >= 0 and room.players[i].ws is ws:
         room.players[i].ws = None
         room.players[i].off = time.time()
+        room.ensure_host()
         room.sync()
 
 
@@ -738,7 +783,7 @@ async def cleanup_loop():
                 gone = [p for p in r.players if not p.bot and p.ws is None and p.off and now - p.off > 45]
                 if gone:
                     r.players = [p for p in r.players if p not in gone]
-                    r.reassign_host()
+                    r.settle()
                     r.sync()
             idle = now - r.touched
             if (not r.humans_online() and idle > 600) or idle > 3 * 3600:
