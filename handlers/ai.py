@@ -107,6 +107,7 @@ ALL_COMMANDS = SOCIAL_COMMANDS + [
     # ── Friends System ──
     "addf", "tag", "t", "ctag", "delf", 
     "allf", "friend", "friends", "topf", "ludo",
+    "font", "own", "kang", "tr", "translate", "admins", "owner", "truth", "dare", "utility", "giftpremium", "removepremium",
 ]
 
 
@@ -300,26 +301,6 @@ async def voice_chat(_, message):
         await _respond(message, heard, voice=True)
     except Exception as e:
         print(f"[AI voice] {type(e).__name__}: {e}", flush=True)
-
-
-@app.on_message(filters.command("voice", prefixes=PREFIXES))
-async def voice_command(_, message):
-    if not message.from_user:
-        return
-
-    allowed, reason, remaining = _check_spam(message.from_user.id)
-    if not allowed:
-        await _handle_block(message, reason, remaining)
-        return
-
-    parts = message.text.split(maxsplit=1)
-    if len(parts) < 2:
-        return await message.reply("🎙 Use /voice <message> to get a voice reply.")
-    await ensure_user(message.from_user)
-    try:
-        await _respond(message, parts[1], voice=True)
-    except Exception as e:
-        print(f"[AI voice cmd] {type(e).__name__}: {e}", flush=True)
 
 
 @app.on_message(
