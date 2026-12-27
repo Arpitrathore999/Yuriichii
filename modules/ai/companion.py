@@ -6,6 +6,7 @@ import tempfile
 from collections import defaultdict
 
 import edge_tts
+import imageio_ffmpeg
 from groq import AsyncGroq
 
 import config
@@ -116,7 +117,8 @@ async def speak(text: str):
             ogg = os.path.join(tmp, "v.ogg")
             await asyncio.wait_for(edge_tts.Communicate(spoken, voice).save(mp3), 30)
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-y", "-loglevel", "error", "-i", mp3,
+                imageio_ffmpeg.get_ffmpeg_exe(),  # bundled with pip, no system ffmpeg needed
+                "-y", "-loglevel", "error", "-i", mp3,
                 "-c:a", "libopus", "-b:a", "48k", "-ac", "1", ogg)
             if await proc.wait() != 0:
                 return None
