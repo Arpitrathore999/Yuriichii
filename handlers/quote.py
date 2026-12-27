@@ -16,6 +16,7 @@ from pyrogram.enums import ParseMode
 from pyrogram.types import Message
 
 from core.bot import app
+from core.media_sticker import is_motion, video_sticker
 from core.quotly import (
     build_message_dict,
     crop_to_strip,
@@ -170,6 +171,15 @@ async def quote_cmd(_, message: Message):
 
     if not message.reply_to_message:
         return await message.reply(_help_text(), parse_mode=ParseMode.HTML)
+
+    if is_motion(message.reply_to_message):  # video / GIF -> video sticker
+        path = await video_sticker(message.reply_to_message)
+        if not path:
+            return await message.reply("❌ <b>ᴄᴏᴜʟᴅ ɴᴏᴛ ᴄᴏɴᴠᴇʀᴛ ᴛʜɪꜱ ᴠɪᴅᴇᴏ.</b>", parse_mode=ParseMode.HTML)
+        try:
+            return await message.reply_sticker(path)
+        finally:
+            os.remove(path)
 
     raw_args = [str(value) for value in (message.command or [])[1:]]
     count, as_image, show_reply, crop = _parse_args(raw_args)
