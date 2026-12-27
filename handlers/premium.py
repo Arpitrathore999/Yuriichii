@@ -6,6 +6,7 @@ from html import escape
 import hashlib
 import hmac
 import json
+import os
 import re
 import time
 import uuid
@@ -14,7 +15,7 @@ from pathlib import Path
 from urllib.parse import parse_qsl
 
 from aiohttp import web
-from pyrogram import filters
+from pyrogram import filters, StopPropagation
 from pyrogram.enums import ChatType, ParseMode
 from pyrogram.types import (
     InlineKeyboardButton as Btn,
@@ -32,8 +33,10 @@ from database.mongo import db
 
 # ─── CONFIGURATION ──────────────────────────────────────────
 PREFIXES = ["/", ".", "!"]
-SUPPORT = "@YuniteCrew"
-WEB_URL = "https://yuriichii-production.up.railway.app"
+SUPPORT = os.getenv("PREMIUM_SUPPORT") or "@YuniteCrew"
+WEB_URL = (os.getenv("PREMIUM_WEB_URL") or "https://yuriichii-production.up.railway.app").rstrip("/")
+UPI_ID = os.getenv("PREMIUM_UPI_ID") or "8982566129@fam"
+UPI_ENABLED = os.getenv("UPI_ENABLED", "1") != "0"
 TERMS_URL = "https://t.me/Yunitecrew/176"
 FEATURES_URL = "https://t.me/Yunitecrew/175"
 
@@ -142,33 +145,26 @@ async def epay_cmd(_, m):
 
 
 # ─── OWNER-ONLY /GIFTPREMIUM ─────────────────────────────────
-@app.on_message(filters.command("giftpremium", prefixes=PREFIXES))
+@app.on_message(filters.command("giftpremium", prefixes=PREFIXES), group=-1)
 async def giftpremium_cmd(_, m):
     if not m.from_user or m.from_user.id not in _owner_ids():
-        return await m.reply("⛔ This command is reserved for the bot owner.")
+        return
+    args, reply = m.command[1:], m.reply_to_message
+    target = 0
+    if reply and reply.from_user:
+        await ensure_user(reply.from_user)
+        target = reply.from_user.id
+    elif args:
+        target = await _resolve_target(args.pop(0))
+    plan_key = args[0].lower() if args else "1m"
+    if target and plan_key in PLANS:
+        await _gift(m, target, plan_key)
+    else:
+        await m.reply("❌ <b>ᴜꜱᴀɢᴇ :</b> <code>/giftpremium user_id 1m</code> (or reply / @username)", parse_mode=ParseMode.HTML)
+    raise StopPropagation
 
-    if len(m.command) != 3 or not m.command[1].isdigit():
-        return await m.reply(
-            "<b>Usage:</b> <code>/giftpremium user_id 1m</code>\n"
-            "<b>Example:</b> <code>/giftpremium 123456789 2m</code>",
-            parse_mode=ParseMode.HTML,
-        )
 
-    target = int(m.command[1])
-    plan_key = m.command[2].lower()
-    if target <= 0 or plan_key not in PLANS:
-        return await m.reply(
-            "❌ Invalid user ID or plan. Available plans: "
-            + ", ".join(f"<code>{key}</code>" for key in PLANS),
-            parse_mode=ParseMode.HTML,
-        )
-
-    if not await get_user(target):
-        return await m.reply(
-            "❌ User not found in Elara. Ask them to start the bot first.",
-            parse_mode=ParseMode.HTML,
-        )
-
+async def _gift(m, target, plan_key):
     days, label, _stars, _inr = PLANS[plan_key]
     charge_id = f"gift:{m.from_user.id}:{target}:{uuid.uuid4().hex}"
     try:
@@ -362,7 +358,7 @@ async def page(request):
         {"id": key, "label": plan[1], "stars": plan[2], "days": plan[0], "inr": int(plan[3])}
         for key, plan in PLANS.items()
     ]
-    return web.Response(text=html.replace("__PLANS__", json.dumps(plans)), content_type="text/html")
+    return web.Response(text=html.replace("__PLANS__", json.dumps(plans)).replace("__UPI__", json.dumps(UPI_ID if UPI_ENABLED else "")), content_type="text/html")
 
 
 async def admin_page(request):
@@ -393,7 +389,34 @@ async def _resolve_target(raw_target):
     return None
 
 
+async def invoice_api(request):
+    user = _verify_init(request.headers.get("X-Init-Data", ""))
+    plan = request.query.get("plan", "")
+    if not user or plan not in PLANS:
+        return web.json_response({"error": "Open this page from the bot again."}, status=401)
+    target = await _resolve_target(request.query.get("target", ""))
+    if not target:
+        return web.json_response({"error": "User not found. They must start the bot first."}, status=404)
+    link = await app.create_invoice_link(**_invoice(plan, int(user["id"]), target))
+    return web.json_response({"link": link})
+
+
+async def me_api(request):
+    user = _verify_init(request.headers.get("X-Init-Data", ""))
+    if not user or db is None:
+        return web.json_response({"error": "Not authorized."}, status=401)
+    uid = int(user["id"])
+    until = premium_until(await get_user(uid))
+    rows = await db["premium_upi_orders"].find({"buyer_id": uid}).sort("created_at", -1).limit(3).to_list(3)
+    return web.json_response({
+        "until": until.strftime("%d %b %Y") if until else "",
+        "orders": [{"plan": r["plan_label"], "amount": r["amount_inr"], "status": r["status"]} for r in rows],
+    })
+
+
 async def upi_submit(request):
+    if not UPI_ENABLED:
+        return web.json_response({"error": "UPI is currently unavailable."}, status=403)
     if db is None:
         return web.json_response({"error": "Payment service is temporarily unavailable."}, status=503)
     try:
@@ -419,6 +442,8 @@ async def upi_submit(request):
     duplicate = await orders.find_one({"utr": utr})
     if duplicate:
         return web.json_response({"error": "This transaction reference has already been submitted."}, status=409)
+    if await orders.count_documents({"buyer_id": int(buyer["id"]), "status": "pending"}) >= 3:
+        return web.json_response({"error": "You already have 3 requests waiting for review."}, status=429)
     plan = PLANS[plan_key]
     order_id = uuid.uuid4().hex
     now = datetime.now(timezone.utc)
@@ -428,23 +453,28 @@ async def upi_submit(request):
         "amount_inr": int(plan[3]), "utr": utr, "status": "pending",
         "created_at": now,
     })
+    for owner in _owner_ids():
+        try:
+            await app.send_message(owner, f"🔔 <b>New UPI request</b>\n₹{int(plan[3])} • {plan[1]}\nUTR: <code>{utr}</code>\nOpen /premium → Owner Payment Panel.", parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
     return web.json_response({"ok": True, "order_id": order_id, "status": "pending", "message": "Payment request submitted. It will be activated after owner verification."})
 
 
 async def admin_data(request):
     if db is None:
         return web.json_response({"error": "Database unavailable."}, status=503)
-    user = _verify_init(request.query.get("init_data", ""))
+    user = _verify_init(request.headers.get("X-Init-Data", ""))
     if not user or int(user.get("id", 0)) not in _owner_ids():
         return web.json_response({"error": "Not authorized."}, status=403)
-    rows = await db["premium_upi_orders"].find({"status": "pending"}).sort("created_at", -1).limit(100).to_list(100)
+    rows = await db["premium_upi_orders"].find({}).sort("created_at", -1).limit(100).to_list(100)
     items = []
     for row in rows:
         items.append({
             "id": str(row.get("_id", "")), "buyer_id": row.get("buyer_id"),
             "target_id": row.get("target_id"), "plan": row.get("plan_label"),
             "days": row.get("days"), "amount": row.get("amount_inr"),
-            "utr": row.get("utr"),
+            "utr": row.get("utr"), "status": row.get("status"),
             "created_at": row.get("created_at").isoformat() if row.get("created_at") else "",
         })
     return web.json_response({"ok": True, "items": items})
@@ -471,10 +501,15 @@ async def admin_action(request):
         }})
         if not result.modified_count:
             return web.json_response({"error": "This request is no longer pending."}, status=409)
+        order = await orders.find_one({"_id": order_id})
+        try:
+            await app.send_message(order["buyer_id"], f"❌ Your UPI payment request could not be verified. Contact {SUPPORT}.")
+        except Exception:
+            pass
         return web.json_response({"ok": True, "message": "Request denied."})
 
     order = await orders.find_one_and_update(
-        {"_id": order_id, "status": "pending"},
+        {"_id": order_id, "status": {"$in": ["pending", "processing"]}},
         {"$set": {"status": "processing", "reviewed_by": int(user["id"]), "reviewed_at": datetime.now(timezone.utc)}}
     )
     if not order:
@@ -505,6 +540,7 @@ async def admin_action(request):
 webhub.get("/premium", page)
 webhub.get("/premium/admin", admin_page)
 webhub.get("/premium/invoice", invoice_api)
+webhub.get("/premium/me", me_api)
 webhub.post("/premium/upi/submit", upi_submit)
 webhub.get("/premium/admin/data", admin_data)
 webhub.post("/premium/admin/action", admin_action)
