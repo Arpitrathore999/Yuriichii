@@ -28,7 +28,7 @@ import config
 from core import webhub
 from core.bot import app
 from core.database import ensure_user, get_user
-from core.premium import PLANS, activate, is_premium, premium_until
+from core.premium import DEFAULT_EMOJI, PLANS, activate, is_premium, premium_until
 from database.mongo import db
 
 # ─── CONFIGURATION ──────────────────────────────────────────
@@ -209,6 +209,34 @@ async def _gift(m, target, plan_key):
         )
     except Exception:
         pass
+
+
+@app.on_message(filters.command("removepremium", prefixes=PREFIXES), group=-1)
+async def removepremium_cmd(_, m):
+    """Owner only: reply to a user, or pass ID / @username."""
+    if not m.from_user or m.from_user.id not in _owner_ids():
+        return
+    reply, target = m.reply_to_message, 0
+    if db is not None:
+        if reply and reply.from_user:
+            target = reply.from_user.id
+        elif len(m.command) == 2:
+            target = await _resolve_target(m.command[1])
+    if not target:
+        await m.reply("❌ <b>ᴜꜱᴀɢᴇ :</b> <code>/removepremium user_id</code> (or reply / @username)", parse_mode=ParseMode.HTML)
+    elif not await is_premium(target):
+        await m.reply("ℹ️ <b>ᴛʜɪꜱ ᴜꜱᴇʀ ᴅᴏᴇꜱ ɴᴏᴛ ʜᴀᴠᴇ ᴘʀᴇᴍɪᴜᴍ.</b>", parse_mode=ParseMode.HTML)
+    else:
+        await db["users"].update_one(
+            {"_id": target},
+            {"$unset": {"premium_until": ""}, "$set": {"custom_emoji": DEFAULT_EMOJI}},
+        )
+        await m.reply(f"✅ <b>ᴘʀᴇᴍɪᴜᴍ ʀᴇᴍᴏᴠᴇᴅ :</b> <code>{target}</code>", parse_mode=ParseMode.HTML)
+        try:
+            await app.send_message(target, f"ℹ️ <b>Your Elara Premium has been removed.</b>\nSupport: {SUPPORT}", parse_mode=ParseMode.HTML)
+        except Exception:
+            pass
+    raise StopPropagation
 
 
 # ─── PAYMENT SUPPORT ────────────────────────────────────────
