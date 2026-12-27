@@ -37,6 +37,7 @@ _MONO_CANDIDATES = [
     "/usr/share/fonts/TTF/DejaVuSansMono.ttf",
 ]
 _EMOJI_CANDIDATES = [
+    os.path.join(_ASSETS, "NotoColorEmoji.ttf"),        # bundled
     "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
     "/usr/share/fonts/noto/NotoColorEmoji.ttf",
     "/usr/share/fonts/truetype/noto-color-emoji/NotoColorEmoji.ttf",
@@ -98,6 +99,9 @@ def _get_fallbacks(flags: int = 0) -> list:
     global _fallback_paths
     if _fallback_paths is None:
         paths = [os.path.join(_ASSETS, "Poppins-Regular.ttf"),   # bundled: Devanagari/Hindi
+                 *(os.path.join(_ASSETS, n) for n in (       # fancy names and symbols
+                     "NotoSansMath-Regular.ttf", "NotoSans-Regular.ttf", "DejaVuSans.ttf",
+                     "NotoSansSymbols-Regular.ttf", "NotoSansSymbols2-Regular.ttf")),
                  "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"]
         for pattern in ("/usr/share/fonts/truetype/noto/NotoSans*-Regular.ttf",
                         "/usr/share/fonts/noto/NotoSans*-Regular.ttf",
@@ -486,7 +490,9 @@ def _circle_avatar(raw: Optional[bytes], diameter: int, name: str, uid: int) -> 
         dark = tuple(int(c * 0.78) for c in color)
         base = Image.new("RGBA", (big, big), dark + (255,))
         d = ImageDraw.Draw(base)
-        initial = (name or "?").strip()[:1].upper() or "?"
+        import unicodedata  # fancy letters -> plain, skip symbols the font lacks
+        plain = unicodedata.normalize("NFKC", name or "")
+        initial = next((c for c in plain if c.isalnum()), "?").upper()
         font = _font(_primary_path(B), int(big * 0.46))
         d.text((big / 2, big / 2), initial, font=font, fill=(255, 255, 255), anchor="mm")
     mask = Image.new("L", (big, big), 0)
