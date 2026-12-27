@@ -12,12 +12,17 @@ from aiohttp import web
 logger = logging.getLogger(__name__)
 
 _routes = []        # (path, handler)
+_posts = []         # (path, handler)
 _startups = []      # async callables started together with the server
 _scheduled = False
 
 
 def get(path, handler):
     _routes.append((path, handler))
+
+
+def post(path, handler):
+    _posts.append((path, handler))
 
 
 def on_start(fn):
@@ -47,6 +52,8 @@ async def _start():
                 continue
             seen.add(path)
             site.router.add_get(path, handler)
+        for path, handler in _posts:
+            site.router.add_post(path, handler)
         runner = web.AppRunner(site)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", port).start()
