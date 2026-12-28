@@ -1,37 +1,84 @@
-<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700&family=Outfit:wght@400;600;700&display=swap" rel="stylesheet"><script src="https://telegram.org/js/telegram-web-app.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><title>Elara Premium</title><style>:root{color-scheme:dark;--bg:#0c0712;--card:#181022;--line:#ffffff18;--text:#fbf3ff;--mute:#ab9cba;--rose:#ff6fb5;--violet:#a66bff;--gold:#ffd98e;--ok:#7fe0ae}*{box-sizing:border-box;margin:0}body{background:radial-gradient(110% 45% at 50% 0,#46185a,transparent 70%),var(--bg);color:var(--text);font:14px/1.5 Outfit,system-ui,sans-serif;min-height:100vh}main{max-width:480px;margin:auto;padding:18px 16px 40px}h1,.big{font-family:Cinzel,serif}.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:14px}.mute{color:var(--mute);font-size:12px}button,input{font:inherit;color:inherit}button{cursor:pointer;border:0;background:none}button:disabled{opacity:.5}.tabs{display:flex;gap:6px;background:#ffffff0d;padding:5px;border-radius:14px;margin-top:14px}.tabs button{flex:1;padding:10px;border-radius:10px;font-weight:600}.tabs [aria-selected=true]{background:linear-gradient(100deg,var(--rose),var(--violet))}.cta{width:100%;padding:15px;border-radius:14px;background:linear-gradient(100deg,var(--rose),var(--violet));font-weight:700;margin-top:12px}input{width:100%;background:#0c0712;border:1px solid var(--line);border-radius:12px;padding:13px;margin-top:6px;user-select:text}[hidden]{display:none!important}
-.pass{border-radius:22px;padding:22px;color:#33072b;background:linear-gradient(125deg,#ffdcef,#ff8cc4 38%,#c996ff 70%,#ffe2b8);box-shadow:0 18px 40px -16px #ff6fb5}
-.pass h1{font-size:30px;line-height:1.1;margin-bottom:26px}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.plan{border:2px solid var(--line);background:var(--card);border-radius:16px;padding:14px;text-align:left}.plan[aria-pressed=true]{border-color:var(--rose);background:#3a1841}.plan .big{display:block;font-size:26px;color:var(--gold)}
-.perks{display:grid;grid-template-columns:1fr 1fr;gap:8px;font-size:12px}
-#qr{background:#fff;padding:10px;border-radius:14px;width:180px;margin:0 auto 10px}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet"><script src="https://telegram.org/js/telegram-web-app.js"></script><script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script><title>Elara Premium</title><style>
+:root{--bg:#f9dadd;--paper:#fbf7f6;--white:#fff;--ink:#171314;--mute:#81767a;--rose:#e58e96;--mint:#d9ee9f;--sun:#ffe27a}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--paper);color:var(--ink);font:14px/1.45 Poppins,system-ui,sans-serif}
+main{max-width:440px;margin:auto;padding:16px 18px 110px}
+button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer}button:disabled{opacity:.5}
+[hidden]{display:none!important}
+header{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+.av{width:44px;height:44px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-weight:700;font-size:18px}
+header small,.mute{color:var(--mute);font-size:12px}header b{display:block}
+h2{font-size:22px;line-height:1.25;margin:4px 0 14px}h3{font-size:16px;margin:20px 0 10px}
+.hero{background:var(--bg);border-radius:28px;padding:22px}
+.hero .tag{display:inline-block;border:1px solid var(--ink);border-radius:99px;padding:3px 14px;font-size:11px;font-weight:600}
+.hero h1{font-size:28px;line-height:1.15;margin:14px 0 6px}
+.pill{display:flex;align-items:center;gap:10px;background:var(--white);border-radius:99px;padding:11px 14px;margin-top:8px;font-weight:500;font-size:13px}
+#copy{background:var(--paper);margin-bottom:4px}
+.pill i{font-style:normal;width:22px;height:22px;border-radius:50%;background:var(--rose);color:#fff;display:grid;place-items:center;font-size:12px;flex:none}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.tile{background:var(--white);border-radius:22px;padding:16px;text-align:center;box-shadow:0 8px 22px -14px #a2465055}
+.tile span{display:inline-grid;place-items:center;width:40px;height:40px;border-radius:50%;background:var(--bg);font-size:19px;margin-bottom:8px}
+.tile b{display:block;font-size:13px}
+.plan{background:var(--sun);border-radius:24px;padding:18px;text-align:left;border:3px solid transparent}
+.plan:nth-child(2){background:var(--mint)}.plan[aria-pressed=true]{border-color:var(--ink)}
+.plan strong{display:block;font-size:28px;line-height:1.2}
+.card{background:var(--white);border-radius:24px;padding:18px;margin-top:14px;box-shadow:0 8px 22px -14px #a2465055}
+input{width:100%;background:var(--paper);border:1px solid #eadfe0;border-radius:99px;padding:13px 18px;margin-top:8px;user-select:text}
+.cta{width:100%;background:var(--ink);color:#fff;border-radius:99px;padding:15px;font-weight:600;margin-top:12px}
+.tabs{display:flex;gap:8px;margin-top:16px}.tabs button{flex:1;padding:11px;border-radius:99px;background:var(--white);font-weight:600}
+.tabs [aria-selected=true]{background:var(--ink);color:#fff}
+#qr{width:180px;margin:0 auto 12px;background:#fff;padding:10px;border-radius:18px}
+nav{position:fixed;left:16px;right:16px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:408px;margin:auto;display:flex;gap:6px;background:#e9e4e4ee;border-radius:99px;padding:8px}
+nav button{flex:1;padding:10px 0;border-radius:99px;font-size:12px;font-weight:600}
+nav [aria-current=page]{background:var(--white)}
+#msg{position:fixed;left:24px;right:24px;bottom:86px;text-align:center;background:var(--ink);color:#fff;border-radius:99px;padding:9px 14px;font-size:12px}#msg:empty{display:none}
+button:focus-visible,input:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
 </style></head><body><main>
-<div class="pass"><h1>Elara<br>Premium</h1><b id="who">Member pass</b></div>
-<div class="card perks"><span>🎁 $5,000 daily</span><span>⚔️ $200–400 per kill</span><span>🔥 400 kills &amp; robs</span><span>🧾 Only 5% tax</span><span>🛡️ 2 day shield</span><span>🏦 30% wallet safe</span><span>✨ Custom emoji</span><span>🔎 /check &amp; /detail</span></div>
-<div class="card" id="mine" hidden></div>
-<div class="card"><label class="mute">Premium goes to (Telegram ID or @username)<input id="target" autocomplete="off"></label></div>
-<div class="grid" id="plans" style="margin-top:14px"></div>
-<div class="tabs" id="tabs"><button data-m="upi" aria-selected="true">🇮🇳 UPI</button><button data-m="star" aria-selected="false">⭐ Stars</button></div>
-<section class="card" id="upi" style="text-align:center"><div id="qr"></div><b id="amt"></b><div class="mute" id="uid"></div><button class="tabs" id="copy" style="width:100%;justify-content:center">Copy UPI ID</button>
-<input id="utr" maxlength="30" placeholder="UTR / Transaction ID after paying" autocomplete="off"><button class="cta" id="send">Submit for verification</button><p class="mute">Premium starts after the owner verifies your payment.</p></section>
-<section class="card" id="star" hidden><button class="cta" id="pay"></button><p class="mute" style="text-align:center;margin-top:8px">Instant activation with Telegram Stars.</p></section>
-<p id="msg" role="status" style="text-align:center;margin-top:12px;color:var(--gold)"></p>
-</main><script>
+<header><div class="av" id="av">E</div><div><small>Welcome</small><b id="who">Elara player</b></div></header>
+<section data-p="home">
+<div class="hero"><span class="tag">PREMIUM</span><h1>Play bigger<br>with Elara</h1><div class="mute">Your game upgrade pass</div>
+<div class="pill"><i>✓</i>$5,000 daily reward</div><div class="pill"><i>✓</i>Only 5% tax</div><div class="pill"><i>✓</i>Custom emoji and premium profile</div></div>
+<h3>Choose a plan</h3><div class="grid" id="plans"></div>
+<button class="cta" data-go="pay">Continue to payment</button>
+</section>
+<section data-p="perks" hidden><h2>Features that make<br>a difference</h2><div class="grid">
+<div class="tile"><span>🎁</span><b>$5,000 daily</b><div class="mute">Bigger reward</div></div>
+<div class="tile"><span>⚔️</span><b>$200–400</b><div class="mute">Per kill</div></div>
+<div class="tile"><span>🔥</span><b>400 each</b><div class="mute">Kills and robs a day</div></div>
+<div class="tile"><span>🧾</span><b>5% tax</b><div class="mute">Instead of 10%</div></div>
+<div class="tile"><span>🛡️</span><b>2 days</b><div class="mute">Protection</div></div>
+<div class="tile"><span>🏦</span><b>30% safe</b><div class="mute">Wallet savings</div></div>
+<div class="tile"><span>✨</span><b>Custom emoji</b><div class="mute">/setemoji</div></div>
+<div class="tile"><span>🔎</span><b>Check anyone</b><div class="mute">/check, /detail</div></div></div></section>
+<section data-p="pay" hidden><h2>Complete your<br>payment</h2>
+<label class="mute">Premium goes to (Telegram ID or @username)<input id="target" autocomplete="off"></label>
+<div class="tabs" id="tabs"><button data-m="upi" aria-selected="true">UPI</button><button data-m="star" aria-selected="false">Telegram Stars</button></div>
+<div class="card" id="upi" style="text-align:center"><div id="qr"></div><b id="amt"></b><div class="mute" id="uid"></div><button class="pill" id="copy" style="width:100%;justify-content:center">Copy UPI ID</button>
+<input id="utr" maxlength="30" placeholder="UTR / Transaction ID after paying" autocomplete="off"><button class="cta" id="send">Submit for verification</button><p class="mute">Premium starts after the owner verifies your payment.</p></div>
+<div class="card" id="star" hidden><button class="cta" id="pay"></button><p class="mute" style="text-align:center;margin-top:8px">Instant activation</p></div></section>
+<section data-p="status" hidden><h2>Your<br>membership</h2><div class="card" id="mine">No premium or payment requests yet.</div></section>
+<p id="msg" role="status"></p>
+</main>
+<nav><button data-go="home" aria-current="page">Home</button><button data-go="perks">Features</button><button data-go="pay">Pay</button><button data-go="status">Status</button></nav>
+<script>
 const tg=window.Telegram?.WebApp,$=id=>document.getElementById(id),plans=__PLANS__,UPI=__UPI__,init=tg?.initData||'',me=tg?.initDataUnsafe?.user;
 tg?.ready();tg?.expand();
 let sel=plans.at(-1);
 const gift=new URLSearchParams(location.search).get('gift');
 $('target').value=gift&&gift!=='0'?gift:(me?.id||'');
-if(me)$('who').textContent=me.first_name;
+if(me){$('who').textContent=me.first_name;$('av').textContent=[...me.first_name][0]}
+function go(n){document.querySelectorAll('[data-p]').forEach(x=>x.hidden=x.dataset.p!==n);document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.go===n?'page':'false'));scrollTo(0,0);if(n==='status')mine()}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
 const say=t=>$('msg').textContent=t;
 async function api(url,opt={}){const r=await fetch(url,{...opt,headers:{'X-Init-Data':init,'Content-Type':'application/json'}});const d=await r.json();if(!r.ok)throw new Error(d.error||'Something went wrong.');return d}
 function draw(){
- $('plans').replaceChildren(...plans.map(p=>{const b=document.createElement('button');b.className='plan';b.setAttribute('aria-pressed',p===sel);b.innerHTML=p.label+'<span class="big">₹'+p.inr+'</span><span class="mute">or ⭐ '+p.stars+'</span>';b.onclick=()=>{sel=p;draw()};return b}));
+ $('plans').replaceChildren(...plans.map(p=>{const b=document.createElement('button');b.className='plan';b.setAttribute('aria-pressed',p===sel);b.innerHTML='<b>'+p.label+'</b><strong>₹'+p.inr+'</strong><span>or ⭐ '+p.stars+'</span>';b.onclick=()=>{sel=p;draw()};return b}));
  $('pay').textContent='Pay ⭐ '+sel.stars+' for '+sel.label;$('amt').textContent='Pay exactly ₹'+sel.inr;$('uid').textContent=UPI;
  $('qr').innerHTML='';if(UPI&&window.QRCode)new QRCode($('qr'),{text:'upi://pay?pa='+encodeURIComponent(UPI)+'&pn=Elara&cu=INR&am='+sel.inr,width:160,height:160})}
 function tab(m){document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-selected',b.dataset.m===m));$('upi').hidden=m!=='upi';$('star').hidden=m!=='star';say('')}
 document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>tab(b.dataset.m));
 if(!UPI){$('tabs').hidden=true;tab('star')}
-async function mine(){try{const d=await api('/premium/me');const el=$('mine');el.textContent=[d.until&&'✅ Active till '+d.until,...d.orders.map(o=>o.plan+' ₹'+o.amount+': '+o.status)].filter(Boolean).join('  •  ');el.hidden=!el.textContent}catch(e){}}
+async function mine(){try{const d=await api('/premium/me');const el=$('mine');el.textContent=[d.until&&'✅ Active till '+d.until,...d.orders.map(o=>o.plan+' ₹'+o.amount+': '+o.status)].filter(Boolean).join('  •  ');if(!el.textContent)el.textContent='No premium or payment requests yet.'}catch(e){}}
 $('copy').onclick=()=>navigator.clipboard.writeText(UPI).then(()=>say('UPI ID copied'),()=>say(UPI));
 $('send').onclick=async()=>{const b=$('send');b.disabled=true;say('Submitting…');try{const d=await api('/premium/upi/submit',{method:'POST',body:JSON.stringify({init_data:init,plan:sel.id,target:$('target').value,utr:$('utr').value})});say(d.message);$('utr').value='';mine()}catch(e){say(e.message)}b.disabled=false};
 $('pay').onclick=async()=>{const b=$('pay');b.disabled=true;say('Opening payment…');try{const d=await api('/premium/invoice?'+new URLSearchParams({plan:sel.id,target:$('target').value}));tg.openInvoice(d.link,s=>{b.disabled=false;say(s==='paid'?'✅ Paid! Premium is being activated.':'');if(s==='paid')setTimeout(mine,2000)})}catch(e){say(e.message);b.disabled=false}};
