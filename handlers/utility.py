@@ -9,6 +9,7 @@ from pyrogram import filters, raw, StopPropagation
 from pyrogram.enums import ChatMembersFilter, ChatMemberStatus, ChatType, ParseMode
 
 import config
+from core import helptext
 from core.bot import app
 from core.media_sticker import image_sticker, is_motion, video_sticker
 from modules.ai.companion import speak
@@ -191,8 +192,4 @@ async def own(m):
 
 @command("utility")
 async def utility(m):
-    await say(m, "🛠️ <b>ᴜᴛɪʟɪᴛʏ ᴄᴏᴍᴍᴀɴᴅꜱ</b>\n<blockquote>"
-              "/q : turn a text, photo, video or GIF into a sticker\n/voice : text to voice\n"
-              "/font 1-4 : styled text\n/own : save to your own sticker pack\n/tr : translate\n"
-              "/admins : group admins\n/owner : tag the owner\n/truth : truth question\n"
-              "/dare : get a dare\n/help : all group commands</blockquote>")
+    await say(m, helptext.UTILITY)

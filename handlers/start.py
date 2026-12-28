@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import re
+from core import helptext
 from urllib.request import Request, urlopen
 
 from pyrogram import enums, filters, StopPropagation
@@ -501,8 +502,12 @@ def _rich_about() -> str:
 #  🎮 GAMES — ALL 12 ELARA GAMES
 # ══════════════════════════════════════════════════════════════════════════════
 
+def _lines(text):
+    return "".join(f"<p>{line}</p>" for line in text.split("\n") if line)
+
+
 def _rich_games() -> str:
-    return "🎮 <b>ᴇʟᴀʀᴀ ɢᴀᴍᴇꜱ (14)</b>\n\nᴛᴀᴘ ᴀ ɢᴀᴍᴇ ʙᴇʟᴏᴡ ᴛᴏ ꜱᴇᴇ ɪᴛꜱ ᴄᴏᴍᴍᴀɴᴅꜱ 👇"
+    return _lines(helptext.GAMES)
 
 
 def _game_page(title: str, desc: str, rows_html: str, tip: str = "") -> str:
@@ -1066,18 +1071,12 @@ async def start_handler(_, message: Message):
         )
 
 
-_COUPONS = ("🎟 <b>ᴄᴏᴜᴘᴏɴꜱ</b>\n\n<code>/create_coupon CODE amount users</code>\n<code>/coupon CODE</code>\n"
-            "<code>/status</code>\n<code>/del_coupon</code>\n<code>/coupons</code>\n\nᴏɴᴇ ᴄᴏᴜᴘᴏɴ ᴘᴇʀ ɢʀᴏᴜᴘ, ᴄʀᴇᴀᴛᴇᴅ ʙʏ ᴀ ᴘʀᴇᴍɪᴜᴍ ᴀᴅᴍɪɴ.")
-_UTILITY = ("🛠 <b>ᴜᴛɪʟɪᴛɪᴇꜱ</b>\n\n/q · /voice · /font · /own · /tr\n/admins · /owner · /truth · /dare\n/topgamers · /mystats")
-_LUDO = "🎲 <b>ʟᴜᴅᴏ</b>\n\n/ludo - ꜱᴛᴀʀᴛ ᴀ ɢᴀᴍᴇ ɪɴ ʏᴏᴜʀ ɢʀᴏᴜᴘ"
+_COUPONS, _UTILITY, _LUDO = map(_lines, (helptext.COUPONS, helptext.UTILITY, helptext.LUDO))
 
 
 @bot.on_message(filters.command("social", prefixes=PREFIXES), group=-1)
 async def social_handler(_, message: Message):
-    cmds = re.findall(r"<code>\.([a-z_]+)</code>", _rich_social())
-    names = list(dict.fromkeys(cmds))
-    await message.reply("💕 <b>ꜱᴏᴄɪᴀʟ ᴄᴏᴍᴍᴀɴᴅꜱ</b>\n<blockquote>" + " · ".join(f"/{c}" for c in names) +
-                        "</blockquote>\nʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ ᴛʜᴇᴍ.", parse_mode=enums.ParseMode.HTML)
+    await message.reply(helptext.SOCIAL, parse_mode=enums.ParseMode.HTML)
     raise StopPropagation
 
 

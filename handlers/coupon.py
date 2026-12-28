@@ -5,6 +5,7 @@ from pymongo.errors import DuplicateKeyError
 from pyrogram import filters, StopPropagation
 from pyrogram.enums import ChatMemberStatus, ChatType, ParseMode
 
+from core import helptext
 from core.bot import app
 from core.database import ensure_user
 from core.premium import is_premium
@@ -110,6 +111,4 @@ async def status(m):
 
 @command("coupons", group_only=False)
 async def coupons(m):
-    await m.reply("🎟 Coupon commands\n\n/create_coupon CODE amount users\n/coupon CODE - redeem\n"
-                  "/status - check coupon\n/del_coupon - delete and refund\n\n"
-                  "One coupon per group. Creator must be a Premium admin.")
+    await m.reply(helptext.COUPONS, parse_mode=ParseMode.HTML)
