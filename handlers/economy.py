@@ -247,7 +247,7 @@ async def _profile_text(user):
     stats = (
         f"💰 <b>ᴄᴏɪɴꜱ:</b> ${int(doc.get('coins', 0)):,}\n"
         f"🏆 <b>ʀᴀɴᴋ:</b> {coin_rank or '—'}\n"
-        f"{'❤️' if status == 'alive' else '💀'} <b>ꜱᴛᴀᴛᴜꜱ:</b> {status}{revive_note}\n"
+        f"{'❤️' if status == 'alive' else '💀'} <b>ꜱᴛᴀᴛᴜꜱ:</b> {status}\n"
         f"⚔️ <b>ᴋɪʟʟꜱ:</b> {int(doc.get('kills', 0))} (#{kill_rank or '—'})\n"
         f"{'👑' if premium else '🟤'} <b>ʟᴇᴠᴇʟ {level}:</b> {xp}/{required}"
     )
@@ -546,15 +546,11 @@ async def economy_rob(_, message):
         )
 
     if reason == "insufficient":
-        return await message.reply(
-            f"❌ <b>ɪɴꜱᴜꜰꜰɪᴄɪᴇɴᴛ ʙᴀʟᴀɴᴄᴇ!</b>\n\n"
-            f"<blockquote>"
-            f"👤 <b>ᴛᴀʀɢᴇᴛ</b> — {_mention(target.id, _name(target))}\n"
-            f"💰 <b>ʜᴀꜱ</b> — <code>{result.get('available', 0)}</code> $\n"
-            f"🎯 <b>ʏᴏᴜ ᴛʀɪᴇᴅ</b> — <code>{amount}</code> $"
-            f"</blockquote>",
-            parse_mode=ParseMode.HTML,
-        )
+        return await message.reply(f"⚠️ Victim only has ${result.get('available', 0):,}")
+
+    if reason == "rob_limit":
+        tail = ". Upgrade to Premium" if result["max"] < 30_000 else ""
+        return await message.reply(f"⚠️ You can only rob between 1 - {result['max']}{tail}")
 
     if not result.get("ok"):
         return await message.reply({

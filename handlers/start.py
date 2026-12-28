@@ -12,7 +12,7 @@ import os
 import re
 from urllib.request import Request, urlopen
 
-from pyrogram import enums, filters
+from pyrogram import enums, filters, StopPropagation
 from pyrogram.enums import ParseMode
 from pyrogram.errors import FloodWait
 from pyrogram.types import (
@@ -111,7 +111,7 @@ def _rich_welcome(user) -> str:
 <table>
 <tr><th>ꜰᴇᴀᴛᴜʀᴇ</th><th>ᴅᴇᴛᴀɪʟꜱ</th></tr>
 <tr><td>🤖 <b>AI ᴄʜᴀᴛ</b></td><td>ɴᴀᴛᴜʀᴀʟ ᴀɪ ɪɴᴛᴇʀᴀᴄᴛɪᴏɴꜱ</td></tr>
-<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>14 ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💕 <b>ꜱᴏᴄɪᴀʟ</b></td><td>ʜᴜɢ, ᴋɪꜱꜱ, ᴀɴᴅ ᴍᴀɴʏ ᴍᴏʀᴇ</td></tr>
 <tr><td>💰 <b>ᴇᴄᴏɴᴏᴍʏ</b></td><td>ʀᴏʙ, ᴋɪʟʟ, ᴛᴏᴘ ʀᴀɴᴋ</td></tr>
 <tr><td>🤫 <b>ᴡʜɪꜱᴘᴇʀ</b></td><td>ᴘʀɪᴠᴀᴛᴇ ᴏɴᴇ-ᴛɪᴍᴇ ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
@@ -136,30 +136,18 @@ def _rich_welcome(user) -> str:
 def _rich_help() -> str:
     return """📜 <b>ʜᴇʟᴘ & ᴄᴏᴍᴍᴀɴᴅꜱ</b>
 
-ᴀʟʟ ᴄᴏᴍᴍᴀɴᴅꜱ ꜱᴜᴘᴘᴏʀᴛ <b>3 ᴘʀᴇꜰɪxᴇꜱ</b>:
-<code>.</code>  <code>/</code>  <code>!</code>
-
-<details open>
-<summary>📌 ᴘʀᴇꜰɪx ᴇxᴀᴍᴘʟᴇꜱ</summary>
-
-<table>
-<tr><th>ᴘʀᴇꜰɪx</th><th>ᴇxᴀᴍᴘʟᴇ</th><th>ꜱᴛᴀᴛᴜꜱ</th></tr>
-<tr><td><code>.</code>  ᴅᴏᴛ</td><td><code>.ban</code></td><td>✅ ᴡᴏʀᴋꜱ</td></tr>
-<tr><td><code>/</code>  ꜱʟᴀꜱʜ</td><td><code>/ban</code></td><td>✅ ᴡᴏʀᴋꜱ</td></tr>
-<tr><td><code>!</code>  ᴇxᴄʟᴀᴍᴀᴛɪᴏɴ</td><td><code>!ban</code></td><td>✅ ᴡᴏʀᴋꜱ</td></tr>
-</table>
-</details>
-
 <details open>
 <summary>🤖 ᴀᴠᴀɪʟᴀʙʟᴇ ᴄᴀᴛᴇɢᴏʀɪᴇꜱ</summary>
 
 <table>
 <tr><th>ᴄᴀᴛᴇɢᴏʀʏ</th><th>ᴅᴇꜱᴄʀɪᴘᴛɪᴏɴ</th></tr>
 <tr><td>🤖 <b>AI & WHISPER</b></td><td>ᴄʜᴀᴛ, ᴡʜɪꜱᴘᴇʀ</td></tr>
-<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 <b>ɢᴀᴍᴇꜱ</b></td><td>14 ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💕 <b>ꜱᴏᴄɪᴀʟ</b></td><td>ꜰᴜɴ ɪɴᴛᴇʀᴀᴄᴛɪᴏɴꜱ</td></tr>
 <tr><td>💰 <b>ᴇᴄᴏɴᴏᴍʏ</b></td><td>ᴇᴅᴏʟʟᴇʀꜱ, ʀᴏʙ, ᴋɪʟʟ, ᴛᴏᴘ</td></tr>
 <tr><td>🛡️ <b>ᴍᴀɴᴀɢᴇᴍᴇɴᴛ</b></td><td>ɢʀᴏᴜᴘ ᴀᴅᴍɪɴ ᴛᴏᴏʟꜱ</td></tr>
+<tr><td>🎟 <b>ᴄᴏᴜᴘᴏɴꜱ</b></td><td>ɢʀᴏᴜᴘ ɢɪꜰᴛ ᴄᴏᴅᴇꜱ</td></tr>
+<tr><td>🛠 <b>ᴜᴛɪʟɪᴛɪᴇꜱ</b></td><td>ꜱᴛɪᴄᴋᴇʀ, ᴠᴏɪᴄᴇ, ᴛᴏᴏʟꜱ</td></tr>
 </table>
 </details>
 
@@ -169,8 +157,6 @@ def _rich_help() -> str:
 
 def _rich_ai() -> str:
     return """🤖 <b>ᴇʟᴀʀᴀ ᴀɪ & ᴡʜɪꜱᴘᴇʀ</b>
-
-<i>ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code></i>
 
 <details open>
 <summary>💬 ᴀɪ ᴄᴏᴍᴍᴀɴᴅꜱ</summary>
@@ -208,8 +194,6 @@ def _rich_ai() -> str:
 def _rich_social() -> str:
     return """💕 <b>ᴇʟᴀʀᴀ ꜱᴏᴄɪᴀʟ ᴄᴏᴍᴍᴀɴᴅꜱ</b>
 
-<i>ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code></i>
-
 <details open>
 <summary>💕 ᴀʟʟ ꜱᴏᴄɪᴀʟ ᴄᴏᴍᴍᴀɴᴅꜱ</summary>
 
@@ -239,8 +223,6 @@ def _rich_social() -> str:
 
 def _rich_economy() -> str:
     return """💰 <b>ᴇʟᴀʀᴀ ᴇᴄᴏɴᴏᴍʏ</b>
-
-<i>ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code></i>
 
 <details open>
 <summary>💵 ᴇᴀʀɴ & ɢʀᴏᴡ</summary>
@@ -344,7 +326,7 @@ def _management_page(title: str, intro: str, rows_html: str, tip: str = "") -> s
 def _rich_admin() -> str:
     return _management_page(
         "ᴀᴅᴍɪɴ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ",
-        "ᴘʀᴏᴍᴏᴛᴇ, ᴅᴇᴍᴏᴛᴇ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴘʀᴏᴍᴏᴛᴇ, ᴅᴇᴍᴏᴛᴇ ᴀɴᴅ ᴍᴀɴᴀɢᴇ ɢʀᴏᴜᴘ ᴀᴅᴍɪɴꜱ.",
         """<tr><td><code>.promote [0-3]</code></td><td>ᴘʀᴏᴍᴏᴛᴇ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴀᴅᴍɪɴ</td></tr>
 <tr><td><code>.demote</code></td><td>ʀᴇᴍᴏᴠᴇ ᴀᴅᴍɪɴ</td></tr>
 <tr><td><code>.add &lt;rights&gt;</code></td><td>ꜱᴇʟᴇᴄᴛɪᴠᴇ ʀɪɢʜᴛꜱ ᴅᴏ</td></tr>
@@ -357,7 +339,7 @@ def _rich_admin() -> str:
 def _rich_bans() -> str:
     return _management_page(
         "ʙᴀɴ & ᴍᴜᴛᴇ ᴍᴀɴᴀɢᴇᴍᴇɴᴛ",
-        "ᴄᴏᴍᴍᴀɴᴅꜱ ᴛᴏ ʀᴇꜱᴛʀɪᴄᴛ ᴜꜱᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴄᴏᴍᴍᴀɴᴅꜱ ᴛᴏ ʀᴇꜱᴛʀɪᴄᴛ ᴜꜱᴇʀꜱ.",
         """<tr><td>🔨 <code>.ban</code></td><td>ᴘᴇʀᴍᴀɴᴇɴᴛ ʙᴀɴ</td></tr>
 <tr><td>⏱️ <code>.tban 4h</code></td><td>ᴛᴇᴍᴘᴏʀᴀʀʏ ʙᴀɴ</td></tr>
 <tr><td>🤫 <code>.sban</code></td><td>ꜱɪʟᴇɴᴛ ʙᴀɴ</td></tr>
@@ -374,7 +356,7 @@ def _rich_bans() -> str:
 def _rich_filters() -> str:
     return _management_page(
         "ꜰɪʟᴛᴇʀꜱ",
-        "ꜱᴇᴛ ᴀᴜᴛᴏ ʀᴇᴘʟʏ ᴛʀɪɢɢᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ꜱᴇᴛ ᴀᴜᴛᴏ ʀᴇᴘʟʏ ᴛʀɪɢɢᴇʀꜱ.",
         """<tr><td><code>.filter &lt;trigger&gt; &lt;reply&gt;</code></td><td>ɴᴀʏᴀ ꜰɪʟᴛᴇʀ</td></tr>
 <tr><td><code>.filters</code></td><td>ᴠɪᴇᴡ ᴀʟʟ ꜰɪʟᴛᴇʀꜱ</td></tr>
 <tr><td><code>.stopfilter &lt;trigger&gt;</code></td><td>ʀᴇᴍᴏᴠᴇ ᴏɴᴇ</td></tr>
@@ -386,7 +368,7 @@ def _rich_filters() -> str:
 def _rich_greetings() -> str:
     return _management_page(
         "ɢʀᴇᴇᴛɪɴɢꜱ",
-        "ᴍᴀɴᴀɢᴇ ᴡᴇʟᴄᴏᴍᴇ & ɢᴏᴏᴅʙʏᴇ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴍᴀɴᴀɢᴇ ᴡᴇʟᴄᴏᴍᴇ & ɢᴏᴏᴅʙʏᴇ ᴍᴇꜱꜱᴀɢᴇꜱ.",
         """<tr><td><code>.welcome on/off</code></td><td>ᴡᴇʟᴄᴏᴍᴇ ᴛᴏɢɢʟᴇ</td></tr>
 <tr><td><code>.goodbye on/off</code></td><td>ɢᴏᴏᴅʙʏᴇ ᴛᴏɢɢʟᴇ</td></tr>
 <tr><td><code>.setwelcome &lt;text&gt;</code></td><td>ᴄᴜꜱᴛᴏᴍ ᴡᴇʟᴄᴏᴍᴇ</td></tr>
@@ -401,7 +383,7 @@ def _rich_greetings() -> str:
 def _rich_locks() -> str:
     return _management_page(
         "ʟᴏᴄᴋꜱ",
-        "ʟᴏᴄᴋ ᴄᴏɴᴛᴇɴᴛ ᴛʏᴘᴇꜱ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ʟᴏᴄᴋ ᴄᴏɴᴛᴇɴᴛ ᴛʏᴘᴇꜱ ɪɴ ᴛʜᴇ ɢʀᴏᴜᴘ.",
         """<tr><td><code>.lock &lt;types&gt;</code></td><td>ʟᴏᴄᴋ ᴛʏᴘᴇꜱ</td></tr>
 <tr><td><code>.unlock &lt;types&gt;</code></td><td>ᴜɴʟᴏᴄᴋ ᴛʏᴘᴇꜱ</td></tr>
 <tr><td><code>.locks</code></td><td>ᴠɪᴇᴡ ᴀᴄᴛɪᴠᴇ ʟᴏᴄᴋꜱ</td></tr>
@@ -414,7 +396,7 @@ def _rich_locks() -> str:
 def _rich_night() -> str:
     return _management_page(
         "ɴɪɢʜᴛ ᴍᴏᴅᴇ",
-        "ᴛʜᴇ ɢʀᴏᴜᴘ ᴄʟᴏꜱᴇꜱ ᴀɴᴅ ᴏᴘᴇɴꜱ ᴅᴀɪʟʏ ᴏɴ ꜱᴄʜᴇᴅᴜʟᴇ (ɪꜱᴛ). ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴛʜᴇ ɢʀᴏᴜᴘ ᴄʟᴏꜱᴇꜱ ᴀɴᴅ ᴏᴘᴇɴꜱ ᴅᴀɪʟʏ ᴏɴ ꜱᴄʜᴇᴅᴜʟᴇ (ɪꜱᴛ).",
         """<tr><td><code>.nightmode 23:00 06:00</code></td><td>ꜱᴇᴛ ᴛɪᴍɪɴɢ</td></tr>
 <tr><td><code>.nightmode</code></td><td>ᴄᴜʀʀᴇɴᴛ ᴛɪᴍɪɴɢ</td></tr>
 <tr><td><code>.nightmode off</code></td><td>ᴛᴜʀɴ ᴏꜰꜰ</td></tr>""",
@@ -425,7 +407,7 @@ def _rich_night() -> str:
 def _rich_pins() -> str:
     return _management_page(
         "ᴘɪɴꜱ",
-        "ᴘɪɴ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴘɪɴ ᴍᴇꜱꜱᴀɢᴇꜱ.",
         """<tr><td><code>.pin</code></td><td>ᴘɪɴ ᴛʜᴇ ʀᴇᴘʟɪᴇᴅ ᴍᴇꜱꜱᴀɢᴇ</td></tr>
 <tr><td><code>.pin loud</code></td><td>ᴘɪɴ ᴡɪᴛʜ ɴᴏᴛɪꜰɪᴄᴀᴛɪᴏɴ</td></tr>
 <tr><td><code>.unpin</code></td><td>ʀᴇᴍᴏᴠᴇ ᴘɪɴ</td></tr>
@@ -438,7 +420,7 @@ def _rich_pins() -> str:
 def _rich_purges() -> str:
     return _management_page(
         "ᴘᴜʀɢᴇꜱ",
-        "ʙᴜʟᴋ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ʙᴜʟᴋ ᴅᴇʟᴇᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ.",
         """<tr><td><code>.purge</code></td><td>ᴅᴇʟᴇᴛᴇ ᴇᴠᴇʀʏᴛʜɪɴɢ ꜰʀᴏᴍ ᴛʜᴇ ʀᴇᴘʟʏ</td></tr>
 <tr><td><code>.purge 50</code></td><td>50 ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
 <tr><td><code>.spurge</code></td><td>ꜱɪʟᴇɴᴛ ᴘᴜʀɢᴇ</td></tr>
@@ -452,7 +434,7 @@ def _rich_purges() -> str:
 def _rich_reports() -> str:
     return _management_page(
         "ʀᴇᴘᴏʀᴛꜱ",
-        "ᴜꜱᴇʀꜱ ᴄᴀɴ ʀᴇᴘᴏʀᴛ ᴛᴏ ᴀᴅᴍɪɴꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴜꜱᴇʀꜱ ᴄᴀɴ ʀᴇᴘᴏʀᴛ ᴛᴏ ᴀᴅᴍɪɴꜱ.",
         """<tr><td><code>.report</code></td><td>ʀᴇᴘᴏʀᴛ ᴛʜᴇ ʀᴇᴘʟɪᴇᴅ ᴍᴇꜱꜱᴀɢᴇ</td></tr>
 <tr><td><code>@admin</code></td><td>ʀᴇᴘᴏʀᴛ ʙʏ ᴍᴇɴᴛɪᴏɴ</td></tr>
 <tr><td><code>.reports on/off</code></td><td>ꜱʏꜱᴛᴇᴍ ᴛᴏɢɢʟᴇ</td></tr>
@@ -464,7 +446,7 @@ def _rich_reports() -> str:
 def _rich_warnings() -> str:
     return _management_page(
         "ᴡᴀʀɴɪɴɢꜱ",
-        "ᴜꜱᴇʀ ᴡᴀʀɴ ꜱʏꜱᴛᴇᴍ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴜꜱᴇʀ ᴡᴀʀɴ ꜱʏꜱᴛᴇᴍ.",
         """<tr><td><code>.warn</code></td><td>ᴡᴀʀɴ ᴅᴏ</td></tr>
 <tr><td><code>.dwarn</code></td><td>ᴅᴇʟᴇᴛᴇ + ᴡᴀʀɴ</td></tr>
 <tr><td><code>.swarn</code></td><td>ꜱɪʟᴇɴᴛ ᴡᴀʀɴ</td></tr>
@@ -482,7 +464,7 @@ def _rich_warnings() -> str:
 def _rich_tag() -> str:
     return _management_page(
         "ᴛᴀɢ ᴀʟʟ",
-        "ᴛᴀɢ ᴀʟʟ ɢʀᴏᴜᴘ ᴍᴇᴍʙᴇʀꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴛᴀɢ ᴀʟʟ ɢʀᴏᴜᴘ ᴍᴇᴍʙᴇʀꜱ.",
         """<tr><td>🏷️ <code>.all &lt;text&gt;</code></td><td>ᴛᴀɢ ᴇᴠᴇʀʏᴏɴᴇ</td></tr>
 <tr><td>🏷️ <code>.call &lt;text&gt;</code></td><td>ꜱᴀᴍᴇ (ᴀʟɪᴀꜱ)</td></tr>
 <tr><td>🏷️ <code>.tagall &lt;text&gt;</code></td><td>ꜱᴀᴍᴇ (ᴀʟɪᴀꜱ)</td></tr>
@@ -505,7 +487,7 @@ def _rich_about() -> str:
 <tr><th>ꜰᴇᴀᴛᴜʀᴇ</th><th>ᴅᴇᴛᴀɪʟꜱ</th></tr>
 <tr><td>💬 ᴄʜᴀᴛ</td><td>ɴᴀᴛᴜʀᴀʟ ᴀɪ ᴄᴏɴᴠᴇʀꜱᴀᴛɪᴏɴ</td></tr>
 <tr><td>🧠 ᴍᴇᴍᴏʀʏ</td><td>ʀᴇᴄᴇɴᴛ ᴄʜᴀᴛ ᴄᴏɴᴛᴇxᴛ</td></tr>
-<tr><td>🎮 ɢᴀᴍᴇꜱ</td><td>12 ꜰᴜɴ ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
+<tr><td>🎮 ɢᴀᴍᴇꜱ</td><td>14 ɢʀᴏᴜᴘ ɢᴀᴍᴇꜱ</td></tr>
 <tr><td>💰 ᴇᴄᴏɴᴏᴍʏ</td><td>ᴇᴅᴏʟʟᴇʀꜱ ɢᴀᴍᴇ</td></tr>
 <tr><td>🤫 ᴡʜɪꜱᴘᴇʀ</td><td>ᴘʀɪᴠᴀᴛᴇ ᴍᴇꜱꜱᴀɢᴇꜱ</td></tr>
 </table>
@@ -520,33 +502,7 @@ def _rich_about() -> str:
 # ══════════════════════════════════════════════════════════════════════════════
 
 def _rich_games() -> str:
-    return """🎮 <b>ᴇʟᴀʀᴀ ɢᴀᴍᴇꜱ</b> 🎮
-
-ᴄʜᴏᴏꜱᴇ ᴀ ɢᴀᴍᴇ ʙᴇʟᴏᴡ ᴛᴏ ꜱᴇᴇ ʜᴏᴡ ᴛᴏ ᴘʟᴀʏ ᴀɴᴅ ɪᴛꜱ ᴄᴏᴍᴍᴀɴᴅꜱ!
-
-<details open>
-<summary>🎯 ᴀᴠᴀɪʟᴀʙʟᴇ ɢᴀᴍᴇꜱ</summary>
-
-<table>
-<tr><th>ɢᴀᴍᴇ</th><th>ᴅᴇꜱᴄʀɪᴘᴛɪᴏɴ</th></tr>
-<tr><td>🎯 <b>ᴡᴏʀᴅꜱᴇᴇᴋ</b></td><td>ɢᴜᴇꜱꜱ ᴛʜᴇ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅ</td></tr>
-<tr><td>🔗 <b>ᴡᴏʀᴅ ᴄʜᴀɪɴ</b></td><td>ᴄʜᴀɪɴ ᴡᴏʀᴅꜱ ʙʏ ʟᴀꜱᴛ ʟᴇᴛᴛᴇʀ</td></tr>
-<tr><td>🎮 <b>ᴛɪᴄ ᴛᴀᴄ ᴛᴏᴇ</b></td><td>ᴄʟᴀꜱꜱɪᴄ xᴏ ɢᴀᴍᴇ</td></tr>
-<tr><td>🛸 <b>ʜᴀᴄᴋ</b></td><td>ᴄʀᴀᴄᴋ ᴛʜᴇ ꜱᴇᴄʀᴇᴛ ᴄᴏᴅᴇ</td></tr>
-<tr><td>🃏 <b>ᴄᴀʀᴅ ɢᴀᴍᴇ</b></td><td>ʜɪɢʜᴇꜱᴛ ᴄᴀʀᴅ ᴡɪɴꜱ</td></tr>
-<tr><td>🪨📄✂️ <b>ʀᴘꜱ ᴀʀᴇɴᴀ</b></td><td>ᴍᴜʟᴛɪ-ᴘʟᴀʏᴇʀ ʀᴏᴄᴋ ᴘᴀᴘᴇʀ ꜱᴄɪꜱꜱᴏʀꜱ</td></tr>
-<tr><td>🎭 <b>ᴍᴀꜰɪᴀ</b></td><td>ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ</td></tr>
-<tr><td>🎨 <b>ᴘɪxᴇʟ ʙᴀᴛᴛʟᴇ</b></td><td>ᴛᴇʀʀɪᴛᴏʀʏ ᴄᴀᴘᴛᴜʀᴇ ɢᴀᴍᴇ</td></tr>
-<tr><td>🎭 <b>ꜱʜᴀᴅᴏᴡ ꜱʏɴᴅɪᴄᴀᴛᴇ</b></td><td>ʀᴀᴊᴀ-ᴍᴀɴᴛʀɪ-ᴄʜᴏʀ-ꜱɪᴘᴀʜɪ</td></tr>
-<tr><td>🔠 <b>ᴡᴏʀᴅ ɢʀɪᴅ</b></td><td>ꜰɪɴᴅ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ ɪɴ ᴀ ɢʀɪᴅ</td></tr>
-<tr><td>🎴 <b>ᴜɴᴏ</b></td><td>ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
-<tr><td>♟ <b>ᴄʜᴇꜱꜱ</b></td><td>ᴍɪɴɪ ᴀᴘᴘ ᴄʜᴇꜱꜱ ᴡɪᴛʜ ʀᴀᴛɪɴɢꜱ</td></tr>
-<tr><td>🎯 <b>ᴄᴀʀʀᴏᴍ</b></td><td>1ᴠ1 / 2ᴠ2 ᴄᴀʀʀᴏᴍ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
-</table>
-</details>
-
-<i>ᴛᴀᴘ ᴀ ɢᴀᴍᴇ ʙᴇʟᴏᴡ ᴛᴏ ᴠɪᴇᴡ ᴄᴏᴍᴍᴀɴᴅꜱ</i> 👇
-"""
+    return "🎮 <b>ᴇʟᴀʀᴀ ɢᴀᴍᴇꜱ (14)</b>\n\nᴛᴀᴘ ᴀ ɢᴀᴍᴇ ʙᴇʟᴏᴡ ᴛᴏ ꜱᴇᴇ ɪᴛꜱ ᴄᴏᴍᴍᴀɴᴅꜱ 👇"
 
 
 def _game_page(title: str, desc: str, rows_html: str, tip: str = "") -> str:
@@ -569,7 +525,7 @@ def _game_page(title: str, desc: str, rows_html: str, tip: str = "") -> str:
 def _rich_game_wordseek() -> str:
     return _game_page(
         "🎯 ᴡᴏʀᴅꜱᴇᴇᴋ",
-        "ɢᴜᴇꜱꜱ ᴛʜᴇ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅ ʟᴇᴛᴛᴇʀ ʙʏ ʟᴇᴛᴛᴇʀ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ɢᴜᴇꜱꜱ ᴛʜᴇ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅ ʟᴇᴛᴛᴇʀ ʙʏ ʟᴇᴛᴛᴇʀ.",
         """<tr><td><code>/new4</code></td><td>ꜱᴛᴀʀᴛ 4-ʟᴇᴛᴛᴇʀ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/new5</code></td><td>ꜱᴛᴀʀᴛ 5-ʟᴇᴛᴛᴇʀ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/new6</code></td><td>ꜱᴛᴀʀᴛ 6-ʟᴇᴛᴛᴇʀ ɢᴀᴍᴇ</td></tr>
@@ -586,7 +542,7 @@ def _rich_game_wordseek() -> str:
 def _rich_game_wordchain() -> str:
     return _game_page(
         "🔗 ᴡᴏʀᴅ ᴄʜᴀɪɴ",
-        "ᴄʜᴀɪɴ ᴡᴏʀᴅꜱ ʙʏ ᴜꜱɪɴɢ ᴛʜᴇ ʟᴀꜱᴛ ʟᴇᴛᴛᴇʀ ᴏꜰ ᴛʜᴇ ᴘʀᴇᴠɪᴏᴜꜱ ᴡᴏʀᴅ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴄʜᴀɪɴ ᴡᴏʀᴅꜱ ʙʏ ᴜꜱɪɴɢ ᴛʜᴇ ʟᴀꜱᴛ ʟᴇᴛᴛᴇʀ ᴏꜰ ᴛʜᴇ ᴘʀᴇᴠɪᴏᴜꜱ ᴡᴏʀᴅ.",
         """<tr><td><code>/startchain</code></td><td>ꜱᴛᴀʀᴛ ᴄʟᴀꜱꜱɪᴄ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/startchain elimination</code></td><td>ᴇʟɪᴍɪɴᴀᴛɪᴏɴ ᴍᴏᴅᴇ</td></tr>
 <tr><td><code>/startchain mixed</code></td><td>ᴍɪxᴇᴅ ᴍᴏᴅᴇ</td></tr>
@@ -611,7 +567,7 @@ def _rich_game_wordchain() -> str:
 def _rich_game_ttt() -> str:
     return _game_page(
         "🎮 ᴛɪᴄ ᴛᴀᴄ ᴛᴏᴇ",
-        "ᴄʟᴀꜱꜱɪᴄ xᴏ ɢᴀᴍᴇ. ᴘʟᴀʏ ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ɪɴ ɢʀᴏᴜᴘ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴄʟᴀꜱꜱɪᴄ xᴏ ɢᴀᴍᴇ. ᴘʟᴀʏ ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ɪɴ ɢʀᴏᴜᴘ.",
         """<tr><td><code>/ttt &lt;amount&gt;</code></td><td>ꜱᴛᴀʀᴛ ɢᴀᴍᴇ ᴡɪᴛʜ ʙᴇᴛ</td></tr>
 <tr><td><code>/ttt 500 coin</code></td><td>ᴄᴏɪɴ ʙᴇᴛ</td></tr>
 <tr><td><code>/ttt 500 gems</code></td><td>ɢᴇᴍꜱ ʙᴇᴛ</td></tr>
@@ -625,7 +581,7 @@ def _rich_game_ttt() -> str:
 def _rich_game_hack() -> str:
     return _game_page(
         "🛸 ʜᴀᴄᴋ",
-        "ᴄʀᴀᴄᴋ ᴛʜᴇ ꜱᴇᴄʀᴇᴛ ɴᴜᴍʙᴇʀ ᴄᴏᴅᴇ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴄʀᴀᴄᴋ ᴛʜᴇ ꜱᴇᴄʀᴇᴛ ɴᴜᴍʙᴇʀ ᴄᴏᴅᴇ.",
         """<tr><td><code>/hack &lt;amt&gt; &lt;digits&gt;</code></td><td>ꜱᴛᴀʀᴛ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/hack 500 3</code></td><td>3-ᴅɪɢɪᴛ ᴄᴏᴅᴇ</td></tr>
 <tr><td><code>/hack 500 4</code></td><td>4-ᴅɪɢɪᴛ ᴄᴏᴅᴇ</td></tr>
@@ -641,7 +597,7 @@ def _rich_game_hack() -> str:
 def _rich_game_card() -> str:
     return _game_page(
         "🃏 ᴄᴀʀᴅ ɢᴀᴍᴇ",
-        "ʜɪɢʜᴇꜱᴛ ᴄᴀʀᴅ ᴡɪɴꜱ ᴛʜᴇ ʀᴏᴜɴᴅ. 4 ʀᴏᴜɴᴅꜱ ᴛᴏᴛᴀʟ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ʜɪɢʜᴇꜱᴛ ᴄᴀʀᴅ ᴡɪɴꜱ ᴛʜᴇ ʀᴏᴜɴᴅ. 4 ʀᴏᴜɴᴅꜱ ᴛᴏᴛᴀʟ.",
         """<tr><td><code>/card &lt;amt&gt; &lt;pl&gt;</code></td><td>ꜱᴛᴀʀᴛ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/card 501 2</code></td><td>2 ᴘʟᴀʏᴇʀꜱ</td></tr>
 <tr><td><code>/bet &lt;amt&gt;</code></td><td>ᴊᴏɪɴ ɢᴀᴍᴇ</td></tr>
@@ -657,7 +613,7 @@ def _rich_game_card() -> str:
 def _rich_game_rps() -> str:
     return _game_page(
         "🪨📄✂️ ʀᴘꜱ ᴀʀᴇɴᴀ",
-        "ᴍᴜʟᴛɪ-ᴘʟᴀʏᴇʀ ʀᴏᴄᴋ ᴘᴀᴘᴇʀ ꜱᴄɪꜱꜱᴏʀꜱ ᴛᴏᴜʀɴᴀᴍᴇɴᴛ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴍᴜʟᴛɪ-ᴘʟᴀʏᴇʀ ʀᴏᴄᴋ ᴘᴀᴘᴇʀ ꜱᴄɪꜱꜱᴏʀꜱ ᴛᴏᴜʀɴᴀᴍᴇɴᴛ.",
         """<tr><td><code>/rps</code></td><td>ᴠɪᴇᴡ ʀᴘꜱ ʜᴇʟᴘ</td></tr>
 <tr><td><code>/rps 100</code></td><td>ꜱᴛᴀʀᴛ ᴀʀᴇɴᴀ ᴡɪᴛʜ 100ᴄ</td></tr>
 <tr><td><code>/joinrps</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ᴀᴄᴛɪᴠᴇ ᴀʀᴇɴᴀ</td></tr>
@@ -673,7 +629,7 @@ def _rich_game_rps() -> str:
 def _rich_game_mafia() -> str:
     return _game_page(
         "🎭 ᴍᴀꜰɪᴀ",
-        "ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ. ᴄᴀᴛᴄʜ ᴛʜᴇ ᴍᴀꜰɪᴀ! ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ꜱᴏᴄɪᴀʟ ᴅᴇᴅᴜᴄᴛɪᴏɴ ɢᴀᴍᴇ. ᴄᴀᴛᴄʜ ᴛʜᴇ ᴍᴀꜰɪᴀ!",
         """<tr><td><code>/mafia free</code></td><td>ꜰʀᴇᴇ ɢᴀᴍᴇ ꜱᴛᴀʀᴛ</td></tr>
 <tr><td><code>/mafia 500</code></td><td>ᴘᴀɪᴅ ɢᴀᴍᴇ (500ᴄ)</td></tr>
 <tr><td><code>/joinmafia</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
@@ -689,7 +645,7 @@ def _rich_game_mafia() -> str:
 def _rich_game_pixel() -> str:
     return _game_page(
         "🎨 ᴘɪxᴇʟ ʙᴀᴛᴛʟᴇ",
-        "ᴛᴇʀʀɪᴛᴏʀʏ ᴄᴀᴘᴛᴜʀᴇ ɢᴀᴍᴇ. ᴍᴏꜱᴛ ᴄᴇʟʟꜱ ᴡɪɴꜱ! ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴛᴇʀʀɪᴛᴏʀʏ ᴄᴀᴘᴛᴜʀᴇ ɢᴀᴍᴇ. ᴍᴏꜱᴛ ᴄᴇʟʟꜱ ᴡɪɴꜱ!",
         """<tr><td><code>/pixel free</code></td><td>ꜰʀᴇᴇ ɢᴀᴍᴇ (ᴍᴇᴅɪᴜᴍ)</td></tr>
 <tr><td><code>/pixel 500</code></td><td>ᴘᴀɪᴅ ɢᴀᴍᴇ (ᴍᴇᴅɪᴜᴍ)</td></tr>
 <tr><td><code>/pixel free easy</code></td><td>ꜰʀᴇᴇ ᴇᴀꜱʏ (5x10)</td></tr>
@@ -707,7 +663,7 @@ def _rich_game_pixel() -> str:
 def _rich_game_shadow() -> str:
     return _game_page(
         "🎭 ꜱʜᴀᴅᴏᴡ ꜱʏɴᴅɪᴄᴀᴛᴇ",
-        "ᴛʜᴇ ᴍᴏᴅᴇʀɴ ʀᴀᴊᴀ-ᴍᴀɴᴛʀɪ-ᴄʜᴏʀ-ꜱɪᴘᴀʜɪ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴛʜᴇ ᴍᴏᴅᴇʀɴ ʀᴀᴊᴀ-ᴍᴀɴᴛʀɪ-ᴄʜᴏʀ-ꜱɪᴘᴀʜɪ.",
         """<tr><td><code>/syndicate</code></td><td>ᴄʀᴇᴀᴛᴇ ᴀ ɴᴇᴡ ʟᴏʙʙʏ</td></tr>
 <tr><td><code>/joinsyndicate</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/leavesyndicate</code></td><td>ʟᴏʙʙʏ ꜱᴇ ɴɪᴋᴀʟᴏ</td></tr>
@@ -722,7 +678,7 @@ def _rich_game_shadow() -> str:
 def _rich_game_wordgrid() -> str:
     return _game_page(
         "🔠 ᴡᴏʀᴅ ɢʀɪᴅ",
-        "ꜰɪɴᴅ ᴀʟʟ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ (14 ɴᴏʀᴍᴀʟ / 15 ʜᴀʀᴅ) — ꜱɪᴅᴇᴡᴀʏꜱ, ʙᴀᴄᴋᴡᴀʀᴅꜱ & ᴅɪᴀɢᴏɴᴀʟ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ꜰɪɴᴅ ᴀʟʟ ʜɪᴅᴅᴇɴ ᴡᴏʀᴅꜱ (14 ɴᴏʀᴍᴀʟ / 15 ʜᴀʀᴅ) — ꜱɪᴅᴇᴡᴀʏꜱ, ʙᴀᴄᴋᴡᴀʀᴅꜱ & ᴅɪᴀɢᴏɴᴀʟ.",
         """<tr><td><code>/new</code></td><td>ɴᴏʀᴍᴀʟ ꜰʀᴇᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/new_hard</code></td><td>ʜᴀʀᴅ ꜰʀᴇᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/grid &lt;amount&gt;</code></td><td>ɴᴏʀᴍᴀʟ ᴡᴀɢᴇʀ ɢᴀᴍᴇ</td></tr>
@@ -740,7 +696,7 @@ def _rich_game_wordgrid() -> str:
 def _rich_game_uno() -> str:
     return _game_page(
         "🎴 ᴜɴᴏ",
-        "ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — ᴘʟᴀʏ ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴍᴜʟᴛɪᴘʟᴀʏᴇʀ ᴜɴᴏ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — ᴘʟᴀʏ ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ.",
         """<tr><td><code>/uno</code></td><td>ɴᴇᴡ ʀᴏᴏᴍ ᴡɪᴛʜ ᴘʟᴀʏ ʙᴜᴛᴛᴏɴ</td></tr>
 <tr><td>ᴛᴀᴘ <b>ᴘʟᴀʏ ᴜɴᴏ</b></td><td>ᴊᴏɪɴ ᴛʜᴇ ʀᴏᴏᴍ ɪɴ ᴛʜᴇ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
 <tr><td><code>/leaders</code></td><td>ᴛᴀᴘ 🎴 ᴜɴᴏ ꜰᴏʀ ᴛʜᴇ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>""",
@@ -751,7 +707,7 @@ def _rich_game_uno() -> str:
 def _rich_game_carrom() -> str:
     return _game_page(
         "🎯 ᴄᴀʀʀᴏᴍ",
-        "ᴘʟᴀʏ ᴄᴀʀʀᴏᴍ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — 1ᴠ1 ᴏʀ 2ᴠ2, ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴘʟᴀʏ ᴄᴀʀʀᴏᴍ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — 1ᴠ1 ᴏʀ 2ᴠ2, ᴡɪᴛʜ ꜰʀɪᴇɴᴅꜱ ᴏʀ ʙᴏᴛꜱ.",
         """<tr><td><code>/carrom</code></td><td>ꜰʀᴇᴇ ᴛᴀʙʟᴇ</td></tr>
 <tr><td><code>/carrom &lt;amount&gt;</code></td><td>ʙᴇᴛ ᴛᴀʙʟᴇ</td></tr>
 <tr><td>ᴛᴀᴘ <b>ᴊᴏɪɴ ᴛᴀʙʟᴇ</b></td><td>ᴘʟᴀʏ ᴏʀ ᴡᴀᴛᴄʜ ɪɴ ᴛʜᴇ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
@@ -763,7 +719,7 @@ def _rich_game_carrom() -> str:
 def _rich_game_chess() -> str:
     return _game_page(
         "♟ ᴄʜᴇꜱꜱ",
-        "ᴘʟᴀʏ ᴄʜᴇꜱꜱ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — ᴘɪᴄᴋ ᴛɪᴍᴇ & ᴄᴏʟᴏʀ, ᴀɴʏᴏɴᴇ ᴄᴀɴ ᴀᴄᴄᴇᴘᴛ. ᴘʀᴇꜰɪxᴇꜱ: <code>.</code> <code>/</code> <code>!</code>",
+        "ᴘʟᴀʏ ᴄʜᴇꜱꜱ ɪɴ ᴀ ᴍɪɴɪ ᴀᴘᴘ — ᴘɪᴄᴋ ᴛɪᴍᴇ & ᴄᴏʟᴏʀ, ᴀɴʏᴏɴᴇ ᴄᴀɴ ᴀᴄᴄᴇᴘᴛ.",
         """<tr><td><code>/chess</code></td><td>ɴᴇᴡ ʀᴏᴏᴍ ᴡɪᴛʜ ᴘʟᴀʏ ʙᴜᴛᴛᴏɴ</td></tr>
 <tr><td>ᴛᴀᴘ <b>ᴘʟᴀʏ ᴄʜᴇꜱꜱ</b></td><td>ᴊᴏɪɴ ᴛʜᴇ ʀᴏᴏᴍ ɪɴ ᴛʜᴇ ᴍɪɴɪ ᴀᴘᴘ</td></tr>
 <tr><td><code>/chessrating</code></td><td>ʏᴏᴜʀ ᴄʜᴇꜱꜱ ʀᴀᴛɪɴɢ (ᴀʟꜱᴏ <code>/crating</code>)</td></tr>
@@ -814,7 +770,13 @@ _HELP_KB = InlineKeyboardMarkup([
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [
-        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (13)", callback_data="elara:games",
+        InlineKeyboardButton("🎮 ɢᴀᴍᴇꜱ (14)", callback_data="elara:games",
+                             style=enums.ButtonStyle.PRIMARY),
+    ],
+    [
+        InlineKeyboardButton("🎟 ᴄᴏᴜᴘᴏɴꜱ", callback_data="elara:coupons",
+                             style=enums.ButtonStyle.SUCCESS),
+        InlineKeyboardButton("🛠 ᴜᴛɪʟɪᴛɪᴇꜱ", callback_data="elara:utility",
                              style=enums.ButtonStyle.PRIMARY),
     ],
     [InlineKeyboardButton("⌯ ʜᴏᴍᴇ ⌯", callback_data="elara:home",
@@ -924,6 +886,8 @@ _GAMES_KB = InlineKeyboardMarkup([
     [
         InlineKeyboardButton("🎯 ᴄᴀʀʀᴏᴍ", callback_data="elara:game_carrom",
                              style=enums.ButtonStyle.DANGER),
+        InlineKeyboardButton("🎲 ʟᴜᴅᴏ", callback_data="elara:game_ludo",
+                             style=enums.ButtonStyle.SUCCESS),
     ],
     [
         InlineKeyboardButton("⬅️ ʙᴀᴄᴋ", callback_data="elara:help",
@@ -1084,6 +1048,9 @@ async def start_handler(_, message: Message):
     except Exception:
         pass
 
+    if (message.command or [])[1:] == ["help"]:
+        return await _send_rich(message.chat.id, _rich_help(), _HELP_KB)
+
     try:
         await _send_rich(
             message.chat.id,
@@ -1099,13 +1066,28 @@ async def start_handler(_, message: Message):
         )
 
 
+_COUPONS = ("🎟 <b>ᴄᴏᴜᴘᴏɴꜱ</b>\n\n<code>/create_coupon CODE amount users</code>\n<code>/coupon CODE</code>\n"
+            "<code>/status</code>\n<code>/del_coupon</code>\n<code>/coupons</code>\n\nᴏɴᴇ ᴄᴏᴜᴘᴏɴ ᴘᴇʀ ɢʀᴏᴜᴘ, ᴄʀᴇᴀᴛᴇᴅ ʙʏ ᴀ ᴘʀᴇᴍɪᴜᴍ ᴀᴅᴍɪɴ.")
+_UTILITY = ("🛠 <b>ᴜᴛɪʟɪᴛɪᴇꜱ</b>\n\n/q · /voice · /font · /own · /tr\n/admins · /owner · /truth · /dare\n/topgamers · /mystats")
+_LUDO = "🎲 <b>ʟᴜᴅᴏ</b>\n\n/ludo - ꜱᴛᴀʀᴛ ᴀ ɢᴀᴍᴇ ɪɴ ʏᴏᴜʀ ɢʀᴏᴜᴘ"
+
+
+@bot.on_message(filters.command("social", prefixes=PREFIXES), group=-1)
+async def social_handler(_, message: Message):
+    cmds = re.findall(r"<code>\.([a-z_]+)</code>", _rich_social())
+    names = list(dict.fromkeys(cmds))
+    await message.reply("💕 <b>ꜱᴏᴄɪᴀʟ ᴄᴏᴍᴍᴀɴᴅꜱ</b>\n<blockquote>" + " · ".join(f"/{c}" for c in names) +
+                        "</blockquote>\nʀᴇᴘʟʏ ᴛᴏ ᴀ ᴜꜱᴇʀ ᴛᴏ ᴜꜱᴇ ᴛʜᴇᴍ.", parse_mode=enums.ParseMode.HTML)
+    raise StopPropagation
+
+
 @bot.on_message(filters.command("help", prefixes=PREFIXES))
 async def help_handler(_, message: Message):
-    try:
-        await message.delete()
-    except Exception:
-        pass
-
+    if message.chat.type != enums.ChatType.PRIVATE:
+        return await message.reply(
+            "ᴄʟɪᴄᴋ ᴏɴ ᴛʜᴇ ʙᴜᴛᴛᴏɴ ʙᴇʟᴏᴡ ᴛᴏ ɢᴇᴛ ᴍʏ ʜᴇʟᴘ ᴍᴇɴᴜ ɪɴ ʏᴏᴜʀ ᴘᴍ.",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "📖 Open Help in DM", url=f"https://t.me/{BOT_USERNAME}?start=help")]]))
     await _send_rich(message.chat.id, _rich_help(), _HELP_KB)
 
 
@@ -1123,7 +1105,7 @@ async def games_handler(_, message: Message):
     r"^elara:(home|help|about|social|ai|economy|management|games|"
     r"game_wordseek|game_wordchain|game_ttt|game_hack|game_card|"
     r"game_rps|game_mafia|game_pixel|game_shadow|"
-    r"game_wordgrid|game_uno|game_chess|game_carrom|"
+    r"game_wordgrid|game_uno|game_chess|game_carrom|game_ludo|coupons|utility|"
     r"mg_admin|mg_bans|mg_filters|mg_greetings|mg_locks|mg_pins|"
     r"mg_purges|mg_reports|mg_warnings|mg_tag|mg_night|close)$"
 ))
@@ -1159,6 +1141,13 @@ async def cb(_, q: CallbackQuery):
     if d == "ai":
         await q.answer()
         await _edit_rich(q.message, _rich_ai(), _BACK_KB)
+        return
+
+    pages = {"coupons": (_COUPONS, _BACK_KB), "utility": (_UTILITY, _BACK_KB),
+             "game_ludo": (_LUDO, _game_subpage_kb())}
+    if d in pages:
+        await q.answer()
+        await _edit_rich(q.message, *pages[d])
         return
 
     if d == "social":
