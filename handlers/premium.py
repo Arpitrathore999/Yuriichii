@@ -34,11 +34,11 @@ from database.mongo import db
 # ─── CONFIGURATION ──────────────────────────────────────────
 PREFIXES = ["/", ".", "!"]
 SUPPORT = os.getenv("PREMIUM_SUPPORT") or "@YuniteCrew"
-WEB_URL = (os.getenv("PREMIUM_WEB_URL") or "https://yuriichii-production.up.railway.app").rstrip("/")
-UPI_ID = os.getenv("PREMIUM_UPI_ID") or "8982566129@fam"
+WEB_URL = (os.getenv("PREMIUM_WEB_URL") or "https://elaragames.bot.cd").rstrip("/")
+UPI_ID = os.getenv("PREMIUM_UPI_ID") or "priyanshutyagiii@fam"
 UPI_ENABLED = os.getenv("UPI_ENABLED", "1") != "0"
 TERMS_URL = "https://t.me/Yunitecrew/176"
-FEATURES_URL = "https://t.me/Yunitecrew/175"
+FEATURES_URL = "https://t.me/Yunitecrew/179"
 
 # ─── PREMIUM INTRO ──────────────────────────────────────────
 INTRO = (
