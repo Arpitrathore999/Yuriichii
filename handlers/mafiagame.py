@@ -428,7 +428,7 @@ def _render_mafia_help() -> str:
         "• <code>/mafia free</code> · <code>/mafia &lt;amount&gt;</code>\n"
         "• <code>/joinmafia</code> · <code>/mafiainfo</code> · <code>/mafiacancel</code>\n\n"
         "📊 <b>Stats</b>\n"
-        "• <code>/mafiastats</code> · <code>/mafiatop</code>\n\n"
+        "• <code>/mystats</code> · <code>/topgamers</code>\n\n"
         "📖 <b>Help</b>\n"
         "• <code>/mafiahelp</code>\n"
     )
@@ -1646,7 +1646,7 @@ async def _cancel_and_refund(game: MafiaGame, reason: str):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /mafiacancel  /mafiainfo  /mafiastats  /mafiatop
+#  /mafiacancel  /mafiainfo  /mystats  /topgamers
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command(["mafiacancel"], prefixes=PREFIXES) & filters.group)
 async def mafia_cancel(_, message: Message):
@@ -1682,7 +1682,6 @@ async def mafia_info(_, message: Message):
         )
 
 
-@app.on_message(filters.command(["mafiastats"], prefixes=PREFIXES))
 async def mafia_stats_cmd(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:
@@ -1727,7 +1726,6 @@ async def mafia_stats_cmd(_, message: Message):
     )
 
 
-@app.on_message(filters.command(["mafiatop", "mafialeaderboard"], prefixes=PREFIXES))
 async def mafia_top(_, message: Message):
     try:
         rows = await top_players(10)

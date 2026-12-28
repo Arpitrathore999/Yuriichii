@@ -310,8 +310,8 @@ def _render_help() -> str:
         "• <code>/syndicateinfo</code> — ᴛʜɪꜱ ᴍᴇꜱꜱᴀɢᴇ\n\n"
 
         "📊 <b>ꜱᴛᴀᴛꜱ</b>\n"
-        "• <code>/syndicatestats</code> — ʏᴏᴜʀ ᴘʀᴏꜰɪʟᴇ\n"
-        "• <code>/syndicatetop</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n\n"
+        "• <code>/mystats</code> — ʏᴏᴜʀ ᴘʀᴏꜰɪʟᴇ\n"
+        "• <code>/topgamers</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n\n"
 
         "📖 <b>ʜᴇʟᴘ</b>\n"
         "• <code>/shadowhelp</code> — ᴛʜɪꜱ ᴍᴇꜱꜱᴀɢᴇ\n"
@@ -982,7 +982,6 @@ async def shadow_info(_, message: Message):
     await _safe_reply(message, _render_help(), parse_mode=ParseMode.HTML)
 
 
-@app.on_message(filters.command(["syndicatestats"], prefixes=PREFIXES))
 async def shadow_stats(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:
@@ -1025,7 +1024,6 @@ async def shadow_stats(_, message: Message):
     )
 
 
-@app.on_message(filters.command(["syndicatetop"], prefixes=PREFIXES))
 async def shadow_top(_, message: Message):
     try:
         rows = await top_players(10)

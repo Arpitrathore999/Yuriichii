@@ -165,8 +165,8 @@ def _render_help() -> str:
         "🟨 ᴄᴏʀʀᴇᴄᴛ ʟᴇᴛᴛᴇʀ, ᴡʀᴏɴɢ ᴘᴏꜱɪᴛɪᴏɴ\n"
         "🟥 ʟᴇᴛᴛᴇʀ ɴᴏᴛ ɪɴ ᴡᴏʀᴅ\n\n"
         "<b>📊 ᴏᴛʜᴇʀ ᴄᴏᴍᴍᴀɴᴅꜱ:</b>\n"
-        "• <code>/wordtop</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n"
-        "• <code>/wordstats</code> — ʏᴏᴜʀ ꜱᴛᴀᴛꜱ\n"
+        "• <code>/topgamers</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n"
+        "• <code>/mystats</code> — ʏᴏᴜʀ ꜱᴛᴀᴛꜱ\n"
         "• <code>/wordhint</code> — ɢᴇᴛ ᴀ ʜɪɴᴛ (-5 ᴘᴛꜱ)\n"
         "• <code>/wordcancel</code> — ᴄᴀɴᴄᴇʟ ᴀᴄᴛɪᴠᴇ ɢᴀᴍᴇ"
     )
@@ -368,7 +368,6 @@ async def cmd_wordhint(_, message: Message):
 # ══════════════════════════════════════════════════════════════════════════════
 #  LEADERBOARD
 # ══════════════════════════════════════════════════════════════════════════════
-@app.on_message(filters.command(["wordtop", "wordleaderboard"], prefixes=PREFIXES))
 async def cmd_wordtop(_, message: Message):
     try:
         rows = await top_players(10)
@@ -402,7 +401,6 @@ async def cmd_wordtop(_, message: Message):
 # ══════════════════════════════════════════════════════════════════════════════
 #  STATS
 # ══════════════════════════════════════════════════════════════════════════════
-@app.on_message(filters.command(["wordstats", "mystats"], prefixes=PREFIXES))
 async def cmd_wordstats(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:

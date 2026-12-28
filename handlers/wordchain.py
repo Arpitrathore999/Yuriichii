@@ -228,7 +228,7 @@ def _render_help() -> str:
         "<b>📋 ᴄᴏᴍᴍᴀɴᴅꜱ:</b>\n"
         "• <code>/joinchain</code> / <code>/leavechain</code>\n"
         "• <code>/forcestartchain</code> — ꜱᴛᴀʀᴛ ɴᴏᴡ\n"
-        "• <code>/chaininfo</code> / <code>/chainstats</code> / <code>/chaintop</code>\n"
+        "• <code>/chaininfo</code> / <code>/mystats</code> / <code>/topgamers</code>\n"
         "• <code>/killchain</code> — ᴄᴀɴᴄᴇʟ\n"
     )
 
@@ -761,7 +761,6 @@ async def cmd_chaininfo(_, message: Message):
         await _safe_reply(message, _render_turn(game, game.current_turn_seconds()), parse_mode=ParseMode.HTML)
 
 
-@app.on_message(filters.command(["chainstats"], prefixes=PREFIXES))
 async def cmd_chainstats(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:
@@ -791,7 +790,6 @@ async def cmd_chainstats(_, message: Message):
     await _safe_reply(message, text, parse_mode=ParseMode.HTML)
 
 
-@app.on_message(filters.command(["chaintop", "chainleaderboard"], prefixes=PREFIXES))
 async def cmd_chaintop(_, message: Message):
     try:
         rows = await top_players(10)

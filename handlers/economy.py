@@ -175,7 +175,7 @@ async def economy_open(_, message):
 ECONOMY_COMMANDS = {
     "bal", "balance", "daily", "kill", "revive", "rob",
     "wallet", "give", "protect", "check", "setemoji",
-    "toprich", "topkillers", "toprank", "topkill", "toprob", "toprobbers", "topgroup", "detail",
+    "toprankers", "topgroup", "detail",
 }
 
 
@@ -898,7 +898,7 @@ async def _board(kind, scope, chat_id):
     return "\n".join(lines), keys
 
 
-@app.on_message(filters.command(["toprich", "toprank", "topkill", "topkillers", "toprob", "toprobbers", "topgroup"], prefixes=PREFIXES))
+@app.on_message(filters.command(["toprankers", "topgroup"], prefixes=PREFIXES))
 async def economy_leaderboard(_, message):
     await _ensure_from_message(message)
     cmd = message.command[0].lower()

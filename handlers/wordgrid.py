@@ -380,6 +380,7 @@ async def _pay_winner(game, ordered):
         return
     for uid in winners:
         await col.update_one({"_id": int(uid)}, {"$inc": {"coins": shares[uid]}}, upsert=True)
+        await db["wordgrid_stats"].update_one({"_id": int(uid)}, {"$inc": {"coins_won": shares[uid]}}, upsert=True)
     if tax:
         await col.update_one({"_id": ELARA_BOT_ID}, {"$inc": {"coins": tax}}, upsert=True)
     caption = _round_complete_text(
@@ -617,7 +618,6 @@ async def refresh_grid(_, query):
     except Exception:
         await query.answer("Could not refresh grid.", show_alert=True)
 
-@app.on_message(filters.command(["gridtop", "gridleaders"], prefixes=PREFIXES) & filters.group)
 async def gridtop(_, message: Message):
     await _ensure_loaded()
     await _show_leaderboard(message.chat.id, message.from_user.id, global_view=True)
@@ -672,7 +672,6 @@ async def toggle_top(_, query):
     await query.message.edit_text("\n".join(lines), parse_mode=ParseMode.HTML, reply_markup=kb)
     await query.answer()
 
-@app.on_message(filters.command("gridstats", prefixes=PREFIXES))
 async def gridstats(_, message: Message):
     if db is None:
         return await message.reply("Stats database unavailable.")
@@ -703,8 +702,8 @@ async def gridhelp(_, message: Message):
         "<code>/grid amount</code> — Normal wager game\n"
         "<code>/gridhard amount</code> — Hard wager game\n"
         "<code>/hint</code> — One free daily hint; extra hints cost 500 Edollers\n"
-        "<code>/gridtop</code> — Global / group Top 10\n"
-        "<code>/gridstats</code> — Your personal stats\n"
+        "<code>/topgamers</code> — Global / group Top 10\n"
+        "<code>/mystats</code> — Your personal stats\n"
         "<code>/gridhelp</code> — Show this help\n\n"
         "<b>Rules</b>\n"
         "• Find all hidden words (14 normal / 15 hard) by sending the exact word in the group.\n"

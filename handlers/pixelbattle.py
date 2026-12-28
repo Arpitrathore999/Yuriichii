@@ -330,7 +330,7 @@ def _render_help_full() -> str:
         "• <code>/pixel 500 hard</code> — Paid Hard\n"
         "• <code>/joinpixel</code> · <code>/pixelinfo</code> · <code>/pixelcancel</code>\n\n"
         "📊 <b>Stats</b>\n"
-        "• <code>/pixelstats</code> · <code>/pixeltop</code>\n\n"
+        "• <code>/mystats</code> · <code>/topgamers</code>\n\n"
         "📖 <b>Help</b>\n"
         "• <code>/pixelhelp</code> · <code>/phelp</code>\n"
     )
@@ -1191,7 +1191,7 @@ async def _cancel_and_refund(game: PixelGame, reason: str):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /pixelcancel /pixelinfo /pixelstats /pixeltop
+#  /pixelcancel /pixelinfo /mystats /topgamers
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command(["pixelcancel"], prefixes=PREFIXES) & filters.group)
 async def pixel_cancel(_, message: Message):
@@ -1219,7 +1219,6 @@ async def pixel_info(_, message: Message):
         await _safe_reply(message, _render_board(game), parse_mode=ParseMode.HTML)
 
 
-@app.on_message(filters.command(["pixelstats"], prefixes=PREFIXES))
 async def pixel_stats_cmd(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:
@@ -1260,7 +1259,6 @@ async def pixel_stats_cmd(_, message: Message):
     )
 
 
-@app.on_message(filters.command(["pixeltop", "pixelleaderboard"], prefixes=PREFIXES))
 async def pixel_top(_, message: Message):
     try:
         rows = await top_players(10)

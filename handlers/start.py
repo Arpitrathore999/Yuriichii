@@ -286,8 +286,8 @@ def _rich_economy() -> str:
 
 <table>
 <tr><th>ᴄᴏᴍᴍᴀɴᴅ</th><th>ᴋᴀᴀᴍ</th></tr>
-<tr><td>🏆 <code>.toprich</code></td><td>ᴛᴏᴘ 10 ʀɪᴄʜᴇꜱᴛ</td></tr>
-<tr><td>⚔️ <code>.topkillers</code></td><td>ᴛᴏᴘ 10 ᴋɪʟʟᴇʀꜱ</td></tr>
+<tr><td>🏆 <code>.toprankers</code></td><td>ʀɪᴄʜ, ᴋɪʟʟᴇʀꜱ, ʀᴏʙʙᴇʀꜱ</td></tr>
+<tr><td>🎮 <code>.topgamers</code></td><td>ɢᴀᴍᴇ ᴡɪɴɴɪɴɢꜱ</td></tr>
 <tr><td>😎 <code>.setemoji 😎</code></td><td>ᴄᴜꜱᴛᴏᴍ ᴇᴍᴏᴊɪ (2000 $)</td></tr>
 </table>
 </details>
@@ -576,8 +576,8 @@ def _rich_game_wordseek() -> str:
 <tr><td>ᴛʏᴘᴇ ᴡᴏʀᴅ</td><td>ɢᴜᴇꜱꜱ ɪɴ ɢʀᴏᴜᴘ</td></tr>
 <tr><td><code>/wordhint</code></td><td>ɢᴇᴛ ᴀ ʜɪɴᴛ (-5 ᴘᴛꜱ)</td></tr>
 <tr><td><code>/wordcancel</code></td><td>ᴄᴀɴᴄᴇʟ ᴀᴄᴛɪᴠᴇ ɢᴀᴍᴇ</td></tr>
-<tr><td><code>/wordtop</code></td><td>ᴠɪᴇᴡ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
-<tr><td><code>/wordstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ᴠɪᴇᴡ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
 <tr><td><code>/wordhelp</code></td><td>ɢᴀᴍᴇ ʜᴇʟᴘ</td></tr>""",
         "🎨 ᴛɪʟᴇ ᴍᴇᴀɴɪɴɢꜱ: 🟩 ᴄᴏʀʀᴇᴄᴛ ᴘᴏꜱɪᴛɪᴏɴ • 🟨 ᴡʀᴏɴɢ ᴘᴏꜱɪᴛɪᴏɴ • 🟥 ɴᴏᴛ ɪɴ ᴡᴏʀᴅ"
     )
@@ -601,8 +601,8 @@ def _rich_game_wordchain() -> str:
 <tr><td><code>/forcestartchain</code></td><td>ꜰᴏʀᴄᴇ ꜱᴛᴀʀᴛ</td></tr>
 <tr><td><code>/killchain</code></td><td>ᴄᴀɴᴄᴇʟ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/chaininfo</code></td><td>ɢᴀᴍᴇ ɪɴꜰᴏ</td></tr>
-<tr><td><code>/chainstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
-<tr><td><code>/chaintop</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/chainhelp</code></td><td>ɢᴀᴍᴇ ʜᴇʟᴘ</td></tr>""",
         "⏱ ᴛɪᴍᴇʀ ʀᴇᴅᴜᴄᴇꜱ ᴀꜱ ᴡᴏʀᴅꜱ ɪɴᴄʀᴇᴀꜱᴇ: 40ꜱ → 35ꜱ → 30ꜱ → 25ꜱ → 20ꜱ → 10ꜱ"
     )
@@ -663,8 +663,8 @@ def _rich_game_rps() -> str:
 <tr><td><code>/joinrps</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ᴀᴄᴛɪᴠᴇ ᴀʀᴇɴᴀ</td></tr>
 <tr><td><code>/rpsinfo</code></td><td>ᴀᴀʀᴇɴᴀ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/rpscancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
-<tr><td><code>/rpsstats</code></td><td>ʏᴏᴜʀ ʀᴘꜱ ꜱᴛᴀᴛꜱ</td></tr>
-<tr><td><code>/rpstop</code></td><td>ʀᴘꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ʀᴘꜱ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ʀᴘꜱ ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/rpshelp</code></td><td>ꜰᴜʟʟ ʀᴜʟᴇꜱ</td></tr>""",
         "🏆 ᴡɪɴɴᴇʀ ᴛᴀᴋᴇꜱ ɴᴇᴛ ᴘᴏᴏʟ (10% ᴛᴀx) • 2-6 ᴘʟᴀʏᴇʀꜱ"
     )
@@ -679,8 +679,8 @@ def _rich_game_mafia() -> str:
 <tr><td><code>/joinmafia</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/mafiainfo</code></td><td>ᴀᴀʀᴇɴᴀ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/mafiacancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
-<tr><td><code>/mafiastats</code></td><td>ʏᴏᴜʀ ᴍᴀꜰɪᴀ ꜱᴛᴀᴛꜱ</td></tr>
-<tr><td><code>/mafiatop</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ᴍᴀꜰɪᴀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/mafiahelp</code></td><td>ꜰᴜʟʟ ʜᴇʟᴘ</td></tr>""",
         "🔪 1 ᴍᴀꜰɪᴀ • 🕵️ 1 ᴅᴇᴛᴇᴄᴛɪᴠᴇ • 👨‍⚕️ 1 ᴅᴏᴄᴛᴏʀ • 👥 ʀᴇꜱᴛ ᴠɪʟʟᴀɢᴇʀꜱ\n👥 4-12 ᴘʟᴀʏᴇʀꜱ"
     )
@@ -697,8 +697,8 @@ def _rich_game_pixel() -> str:
 <tr><td><code>/joinpixel</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/pixelinfo</code></td><td>ɢᴀᴍᴇ ꜱᴛᴀᴛᴜꜱ</td></tr>
 <tr><td><code>/pixelcancel</code></td><td>ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ)</td></tr>
-<tr><td><code>/pixelstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
-<tr><td><code>/pixeltop</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/pixelhelp</code></td><td>ꜰᴜʟʟ ʜᴇʟᴘ</td></tr>""",
         "🟢 ᴇᴀꜱʏ (5x10) • 🟡 ᴍᴇᴅɪᴜᴍ (7x10) • 🔴 ʜᴀʀᴅ (10x10)\n👥 2-6 ᴘʟᴀʏᴇʀꜱ"
     )
@@ -712,8 +712,8 @@ def _rich_game_shadow() -> str:
 <tr><td><code>/joinsyndicate</code></td><td>ᴊᴏɪɴ ᴛʜᴇ ɢᴀᴍᴇ</td></tr>
 <tr><td><code>/leavesyndicate</code></td><td>ʟᴏʙʙʏ ꜱᴇ ɴɪᴋᴀʟᴏ</td></tr>
 <tr><td><code>/syndicateinfo</code></td><td>ꜰᴜʟʟ ʀᴜʟᴇꜱ</td></tr>
-<tr><td><code>/syndicatestats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
-<tr><td><code>/syndicatetop</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
 <tr><td><code>/shadowhelp</code></td><td>ꜰᴜʟʟ ʜᴇʟᴘ</td></tr>""",
         "👑 ᴍᴏɴᴀʀᴄʜ • 🧠 ꜱᴛʀᴀᴛᴇɢɪꜱᴛ • 🛡️ ꜱᴇɴᴛɪɴᴇʟ • 🃏 ᴘʜᴀɴᴛᴏᴍ\n👥 4 ᴘʟᴀʏᴇʀꜱ ᴇxᴀᴄᴛʟʏ"
     )
@@ -730,8 +730,8 @@ def _rich_game_wordgrid() -> str:
 <tr><td><code>/joingrid</code></td><td>ᴊᴏɪɴ ᴀ ᴡᴀɢᴇʀ ʟᴏʙʙʏ (ɴᴏ ᴅᴍ ɴᴇᴇᴅᴇᴅ)</td></tr>
 <tr><td>ᴛʏᴘᴇ ᴡᴏʀᴅ</td><td>ꜱᴇɴᴅ ᴛʜᴇ ᴇxᴀᴄᴛ ᴡᴏʀᴅ ɪɴ ɢʀᴏᴜᴘ</td></tr>
 <tr><td><code>/hint</code></td><td>1 ꜰʀᴇᴇ ʜɪɴᴛ ᴅᴀɪʟʏ (ᴇxᴛʀᴀ 500 $)</td></tr>
-<tr><td><code>/gridtop</code></td><td>ᴛᴏᴘ 10 ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
-<tr><td><code>/gridstats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
+<tr><td><code>/topgamers</code></td><td>ᴛᴏᴘ 10 ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ</td></tr>
+<tr><td><code>/mystats</code></td><td>ʏᴏᴜʀ ꜱᴛᴀᴛꜱ</td></tr>
 <tr><td><code>/gridhelp</code></td><td>ꜰᴜʟʟ ʀᴜʟᴇꜱ</td></tr>""",
         "🔄 ᴛᴀᴘ <b>ʀᴇꜰʀᴇꜱʜ ɢʀɪᴅ</b> ᴛᴏ ᴍᴀʀᴋ ꜰᴏᴜɴᴅ ᴡᴏʀᴅꜱ • 💰 ᴡᴀɢᴇʀ ᴡɪɴɴᴇʀ ɢᴇᴛꜱ 90% ᴏꜰ ᴛʜᴇ ᴘᴏᴏʟ • ⏳ 5 ᴍɪɴ ɪᴅʟᴇ = ꜰʀᴇᴇ ʜɪɴᴛ • 10 ᴍɪɴ ɪᴅʟᴇ = ʀᴏᴜɴᴅ ᴇɴᴅꜱ"
     )

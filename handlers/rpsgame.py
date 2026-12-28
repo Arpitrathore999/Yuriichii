@@ -234,8 +234,8 @@ def _render_help() -> str:
         "• <code>/joinrps</code> — ᴊᴏɪɴ ᴛʜᴇ ᴀʀᴇɴᴀ\n"
         "• <code>/rpsinfo</code> — ʟᴏʙʙʏ ꜱᴛᴀᴛᴜꜱ\n"
         "• <code>/rpscancel</code> — ᴄᴀɴᴄᴇʟ (ʜᴏꜱᴛ/ᴀᴅᴍɪɴ)\n"
-        "• <code>/rpsstats</code> — ʏᴏᴜʀ ꜱᴛᴀᴛꜱ\n"
-        "• <code>/rpstop</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n\n"
+        "• <code>/mystats</code> — ʏᴏᴜʀ ꜱᴛᴀᴛꜱ\n"
+        "• <code>/topgamers</code> — ʟᴇᴀᴅᴇʀʙᴏᴀʀᴅ\n\n"
         f"💰 ᴇɴᴛʀʏ: <code>{ENTRY_MIN}</code> — <code>{ENTRY_MAX}</code> ᴄᴏɪɴꜱ\n"
         f"👥 ᴘʟᴀʏᴇʀꜱ: <code>{DEFAULT_MIN_PLAYERS}–{DEFAULT_MAX_PLAYERS}</code>\n"
         f"⏳ ʟᴏʙʙʏ: <code>{LOBBY_SECONDS}s</code> • ᴛᴜʀɴ: <code>{ROUND_SECONDS}s</code>\n"
@@ -858,7 +858,7 @@ async def _cancel_and_refund(game: RPSGame, reason: str):
 
 
 # ══════════════════════════════════════════════════════════════════════════════
-#  /rpscancel  /rpsinfo  /rpsstats  /rpstop
+#  /rpscancel  /rpsinfo  /mystats  /topgamers
 # ══════════════════════════════════════════════════════════════════════════════
 @app.on_message(filters.command(["rpscancel"], prefixes=PREFIXES) & filters.group)
 async def rps_cancel(_, message: Message):
@@ -906,7 +906,6 @@ async def rps_info(_, message: Message):
         await _safe_reply(message, f"ᴀʀᴇɴᴀ ꜱᴛᴀᴛᴇ: <code>{game.state}</code>", parse_mode=ParseMode.HTML)
 
 
-@app.on_message(filters.command(["rpsstats"], prefixes=PREFIXES))
 async def rps_stats_cmd(_, message: Message):
     target = message.from_user
     if message.reply_to_message and message.reply_to_message.from_user:
@@ -949,7 +948,6 @@ async def rps_stats_cmd(_, message: Message):
     )
 
 
-@app.on_message(filters.command(["rpstop", "rpsleaderboard"], prefixes=PREFIXES))
 async def rps_top(_, message: Message):
     try:
         rows = await top_players(10)
