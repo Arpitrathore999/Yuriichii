@@ -39,6 +39,7 @@ WALLET_MAX_PERCENT = 0.30
 
 # ✅ Rob: no cooldown, no random % — user specifies amount
 ROB_SUCCESS_CHANCE = 1.0
+ROB_MAX, PREMIUM_ROB_MAX = 10_000, 30_000
 ROB_MIN_TARGET_BALANCE = 1              # ✅ minimum 1 coin (koi bhi rob ho sakta)
 ROB_COOLDOWN_SECONDS = 0                # ✅ NO COOLDOWN
 
@@ -371,6 +372,10 @@ async def _rob_user(robber_id: int, target_id: int, requested_amount: int):
     # Validate amount
     if not requested_amount or requested_amount <= 0:
         return {"ok": False, "reason": "invalid_amount"}
+
+    max_rob = PREMIUM_ROB_MAX if await is_premium(robber_id) else ROB_MAX
+    if requested_amount > max_rob:
+        return {"ok": False, "reason": "rob_limit", "max": max_rob}
 
     col = users_collection()
     if col is None:
