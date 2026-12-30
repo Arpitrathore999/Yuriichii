@@ -3,9 +3,11 @@ import io
 import os
 import re
 import tempfile
+import unicodedata
 from collections import defaultdict
 
 import edge_tts
+import imageio_ffmpeg
 from groq import AsyncGroq
 
 import config
@@ -104,26 +106,54 @@ async def _speakable(text: str) -> str:
         return text
 
 
+LAST_VOICE_ERROR = ""  # shown to the owner by /voice
+
+
+async def _edge_mp3(text, voice, path):
+    await asyncio.wait_for(edge_tts.Communicate(text, voice).save(path), 30)
+
+
+async def _gtts_mp3(text, voice, path):  # backup when the Edge service refuses us
+    from gtts import gTTS
+    lang = "hi" if voice == HINDI_VOICE else "en"
+    await asyncio.wait_for(asyncio.to_thread(gTTS(text=text, lang=lang).save, path), 30)
+
+
 async def speak(text: str):
-    """Text to a Telegram voice note (OGG/Opus). Returns BytesIO or None."""
-    spoken = await _speakable(text)
+    """Text to a voice note. Tries two services; returns BytesIO or None."""
+    global LAST_VOICE_ERROR
+    errors = []
+    spoken = re.sub(r"https?://\S+", "", text or "")
+    # drop emoji and other symbols, keep letters of every language with their marks
+    spoken = "".join(c for c in spoken if unicodedata.category(c)[0] != "S").strip()
     if not spoken:
+        LAST_VOICE_ERROR = "there is no readable text"
         return None
+    spoken = unicodedata.normalize("NFKC", spoken)  # fancy fonts -> normal letters
     voice = HINDI_VOICE if re.search(r"[\u0900-\u097F]", spoken) else ENGLISH_VOICE
-    try:
-        with tempfile.TemporaryDirectory() as tmp:
-            mp3 = os.path.join(tmp, "v.mp3")
-            ogg = os.path.join(tmp, "v.ogg")
-            await asyncio.wait_for(edge_tts.Communicate(spoken, voice).save(mp3), 30)
+    with tempfile.TemporaryDirectory() as tmp:
+        mp3, ogg = os.path.join(tmp, "v.mp3"), os.path.join(tmp, "v.ogg")
+        for name, make in (("edge-tts", _edge_mp3), ("gTTS", _gtts_mp3)):
+            try:
+                await make(spoken, voice, mp3)
+                if os.path.getsize(mp3) > 0:
+                    break
+            except Exception as e:
+                errors.append(f"{name}: {type(e).__name__}: {e}"[:200])
+        else:
+            LAST_VOICE_ERROR = " | ".join(errors) or "empty audio"
+            print(f"[AI TTS] {LAST_VOICE_ERROR}", flush=True)
+            return None
+        out, filename = mp3, "voice.mp3"  # Telegram accepts MP3 voice notes too
+        try:
             proc = await asyncio.create_subprocess_exec(
-                "ffmpeg", "-y", "-loglevel", "error", "-i", mp3,
+                imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i", mp3,
                 "-c:a", "libopus", "-b:a", "48k", "-ac", "1", ogg)
-            if await proc.wait() != 0:
-                return None
-            with open(ogg, "rb") as f:
-                buf = io.BytesIO(f.read())
-        buf.name = "voice.ogg"
-        return buf
-    except Exception as e:
-        print(f"[AI TTS] {type(e).__name__}: {e}", flush=True)
-        return None
+            if await asyncio.wait_for(proc.wait(), 60) == 0:
+                out, filename = ogg, "voice.ogg"
+        except Exception as e:
+            print(f"[AI TTS ffmpeg] {type(e).__name__}: {e}", flush=True)
+        with open(out, "rb") as f:
+            buf = io.BytesIO(f.read())
+    buf.name = filename
+    return buf
