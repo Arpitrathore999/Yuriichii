@@ -12,6 +12,7 @@ import config
 from core import helptext
 from core.bot import app
 from core.media_sticker import image_sticker, is_motion, video_sticker
+from modules.ai import companion
 from modules.ai.companion import speak
 
 PREFIXES = ["/", ".", "!"]
@@ -52,8 +53,18 @@ async def voice(m):
         return await say(m, "🎙 <b>ᴜꜱᴇ :</b> <code>/voice your text</code> or reply to a text.")
     audio = await speak(text)
     if not audio:
-        return await say(m, "❌ <b>ᴠᴏɪᴄᴇ ɪꜱ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ ʀɪɢʜᴛ ɴᴏᴡ.</b>")
-    await m.reply_voice(audio)
+        return await voice_failed(m, companion.LAST_VOICE_ERROR)
+    try:
+        await m.reply_voice(audio)
+    except Exception as e:  # e.g. voice messages blocked in this chat
+        await voice_failed(m, f"send: {type(e).__name__}: {e}")
+
+
+async def voice_failed(m, reason):
+    note = "❌ <b>ᴠᴏɪᴄᴇ ɪꜱ ᴜɴᴀᴠᴀɪʟᴀʙʟᴇ ʀɪɢʜᴛ ɴᴏᴡ.</b>"
+    if m.from_user.id == int(getattr(config, "OWNER_ID", 0) or 0):
+        note += f"\n<code>{escape(reason[:600])}</code>"
+    await say(m, note)
 
 
 def _styled(upper, lower, digit=None):
