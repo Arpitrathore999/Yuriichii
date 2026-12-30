@@ -9,4 +9,5 @@ PILLOW
 fonttools
 imageio-ffmpeg
 groq
-edge-tts
+edge-tts>=7.2
+gTTS
