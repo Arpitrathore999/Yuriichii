@@ -26,10 +26,10 @@ from core.bot import app
 _ASSETS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "assets", "fonts")
 _FONT_FILES = {
-    "r": "Montserrat-Regular.ttf",
-    "b": "Montserrat-Bold.ttf",
-    "i": "Montserrat-Italic.ttf",
-    "bi": "Montserrat-BoldItalic.ttf",
+    "r": "NotoSans-Regular.ttf",
+    "b": "NotoSans-Bold.ttf",
+    "i": "NotoSans-Italic.ttf",
+    "bi": "NotoSans-BoldItalic.ttf",
 }
 _MONO_CANDIDATES = [
     "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf",
@@ -49,7 +49,7 @@ _EMOJI_CANDIDATES = [
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 
 # Pixel scale of the generated PNG (sticker conversion later fits it to 512px).
-S = 2
+S = 3
 
 # text style flags
 B, I, MONO, LINK, STRIKE, UNDER, SPOILER = 1, 2, 4, 8, 16, 32, 64
@@ -466,7 +466,7 @@ def _text_width(text: str, size: int, flags: int = 0) -> int:
 
 
 def _ellipsize(text: str, size: int, max_w: int, flags: int = 0) -> str:
-    text = _EMOJI_RE.sub("", text).replace("\n", " ").strip()
+    text = text.replace("\n", " ").strip()
     if _text_width(text, size, flags) <= max_w:
         return text
     while text and _text_width(text + "…", size, flags) > max_w:
@@ -512,7 +512,7 @@ def _rounded(img: Image.Image, radius: int) -> Image.Image:
 
 
 # ── Message rendering ─────────────────────────────────────────────────────────
-FS = 22 * S          # body text
+FS = 24 * S          # body text
 FS_NAME = 19 * S
 FS_REPLY = 17 * S
 MAX_TEXT_W = 330 * S
@@ -541,6 +541,9 @@ def _render_bubble(msg: dict, show_name: bool, bubble_rgb) -> Image.Image:
     # text block
     text = msg.get("text") or ""
     label = msg.get("media_label")
+    if len(text) > 900:
+        text = text[:900].rstrip() + "…"
+    max_w = (300 if len(text) <= 160 else 420 if len(text) <= 420 else 560) * S
     atoms: list[_Atom] = []
     if label:
         atoms += _atoms(label, [I] * len(label))
@@ -548,7 +551,7 @@ def _render_bubble(msg: dict, show_name: bool, bubble_rgb) -> Image.Image:
             atoms.append(_Atom("nl", "\n", 0))
     if text:
         atoms += _atoms(text, _style_array(text, msg.get("entities") or []))
-    lines = _layout(atoms, FS, MAX_TEXT_W) if atoms else []
+    lines = _layout(atoms, FS, max_w) if atoms else []
     line_h = int(FS * 1.34)
     text_w = max((ln.w for ln in lines), default=0)
     text_h = len(lines) * line_h
@@ -676,14 +679,30 @@ async def _download_bytes(target) -> Optional[bytes]:
     return None
 
 
-async def _avatar_bytes(entity_id: int) -> Optional[bytes]:
+async def _avatar_bytes(entity_id: int, user=None) -> Optional[bytes]:
     if not entity_id:
         return None
-    try:
+
+    async def from_message():
+        photo = getattr(user, "photo", None)
+        return getattr(photo, "big_file_id", None)
+
+    async def from_chat():
+        photo = getattr(await app.get_chat(entity_id), "photo", None)
+        return getattr(photo, "big_file_id", None)
+
+    async def from_history():
         async for photo in app.get_chat_photos(entity_id, limit=1):
-            return await _download_bytes(photo.file_id)
-    except Exception as exc:
-        print(f"[QUOTE avatar] {type(exc).__name__}: {exc}", flush=True)
+            return photo.file_id
+
+    for source in (from_message, from_chat, from_history):
+        try:
+            file_id = await source()
+            data = await _download_bytes(file_id) if file_id else None
+            if data:
+                return data
+        except Exception as exc:
+            print(f"[QUOTE avatar {source.__name__}] {type(exc).__name__}: {exc}", flush=True)
     return None
 
 
@@ -742,7 +761,8 @@ async def _media_info(msg) -> tuple[Optional[bytes], Optional[str]]:
 
 async def build_message_dict(msg, *, include_reply: bool = False) -> dict:
     sender = _resolve_sender(msg)
-    avatar = await _avatar_bytes(sender["id"])
+    author = getattr(msg, "from_user", None)
+    avatar = await _avatar_bytes(sender["id"], author if author and author.id == sender["id"] else None)
     text = getattr(msg, "text", None) or getattr(msg, "caption", None) or ""
     entities = getattr(msg, "entities", None) or getattr(msg, "caption_entities", None)
     image, label = await _media_info(msg)
